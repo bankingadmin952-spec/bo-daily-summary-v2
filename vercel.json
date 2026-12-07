@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "index.py": {
+      "includeFiles": "{backend,frontend}/**"
+    }
+  },
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.py" }
   ],
