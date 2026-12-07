@@ -1,0 +1,11 @@
+{
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.py" }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/daily-6pm",
+      "schedule": "30 12 * * *"
+    }
+  ]
+}

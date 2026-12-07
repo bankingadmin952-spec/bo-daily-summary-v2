@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily BO Summary v2.0 — India Post Branch Office Accounting</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="/frontend/styles.css" />
+</head>
+<body>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="navbar">
+    <div class="navbar-inner">
+      <div class="brand">
+        <div class="brand-emblem">
+          <span class="brand-badge">INDIA POST</span>
+        </div>
+        <div>
+          <div class="brand-title">Daily BO Summary <span class="version-pill">v2.0</span></div>
+          <div class="brand-subtitle">Department of Posts • Branch Office Accounting &amp; Stamp Register</div>
+        </div>
+      </div>
+
+      <div id="navUserControls" class="nav-actions hidden">
+        <button id="profilePillBtn" class="profile-pill" onclick="openProfileModal()" title="View & Edit Profile">
+          <span class="avatar-circle" id="navAvatarInitials">BP</span>
+          <div class="profile-pill-text">
+            <span id="navProfileLabel" class="pill-name">BPM Name</span>
+            <span id="navProfileSub" class="pill-sub">BO Code</span>
+          </div>
+          <span class="pill-edit-tag">✎ Edit</span>
+        </button>
+        <button class="btn btn-ghost-light" onclick="logout()">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- AUTHENTICATION VIEW -->
+  <section id="authSection" class="auth-shell">
+    <div class="auth-card">
+      <div class="auth-hero">
+        <div class="auth-hero-badge">OFFICIAL BO PORTAL</div>
+        <h1 id="authTitle">BPM Portal Login</h1>
+        <p id="authSubtitle">Sign in to record daily receipts, payments, cash tally, and stamp stock.</p>
+      </div>
+
+      <div class="role-switch" role="tablist">
+        <button type="button" id="roleUserBtn" class="role-tab active" onclick="setAuthRole('USER')">
+          <span class="role-icon">🏣</span> BPM User Portal
+        </button>
+        <button type="button" id="roleAdminBtn" class="role-tab" onclick="setAuthRole('ADMIN')">
+          <span class="role-icon">🛡️</span> Admin Oversight
+        </button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="loginForm" class="auth-form" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label for="loginEmail">Email Address</label>
+          <input type="email" id="loginEmail" required placeholder="bpm@indiapost.gov.in" autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <div class="password-wrap">
+            <input type="password" id="loginPassword" required placeholder="Enter your password" autocomplete="current-password" />
+            <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('loginPassword', this)" aria-label="Toggle password">👁</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Sign In to Portal →</button>
+        <div class="auth-footer-link">
+          New Branch Postmaster?
+          <a href="#" onclick="toggleAuthMode('register'); return false;">Register BO Account</a>
+        </div>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="registerForm" class="auth-form hidden" onsubmit="handleRegister(event)">
+        <div class="form-group">
+          <label for="regName">Full Name (BPM / Admin)</label>
+          <input type="text" id="regName" required placeholder="e.g. Rajesh Kumar" />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="regBoName">Branch Office Name</label>
+            <input type="text" id="regBoName" required placeholder="e.g. Adyar BO" />
+          </div>
+          <div class="form-group">
+            <label for="regBoCode">BO Facility ID / Code</label>
+            <input type="text" id="regBoCode" required placeholder="e.g. BO600020" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="regEmail">Email Address</label>
+            <input type="email" id="regEmail" required placeholder="name@gmail.com" />
+          </div>
+          <div class="form-group">
+            <label for="regPhone">Mobile Number</label>
+            <input type="text" id="regPhone" required placeholder="9876543210" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="regInitialOb">Initial Opening Balance (₹)</label>
+            <input type="number" step="0.01" id="regInitialOb" class="amount-input clear-zero" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="regPassword">Create Password</label>
+            <div class="password-wrap">
+              <input type="password" id="regPassword" required placeholder="Min 6 characters" />
+              <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('regPassword', this)" aria-label="Toggle password">👁</button>
+            </div>
+          </div>
+        </div>
+        <div id="adminInviteGroup" class="form-group hidden">
+          <label for="regInviteCode">Admin Invite Code</label>
+          <input type="text" id="regInviteCode" placeholder="Enter Admin Secret Code" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Create BO Account →</button>
+        <div class="auth-footer-link">
+          Already registered?
+          <a href="#" onclick="toggleAuthMode('login'); return false;">Back to Sign In</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- BPM USER MAIN WORKSPACE -->
+  <main id="userWorkspace" class="container hidden">
+    <div class="staging-banner">
+      <div class="staging-info">
+        <span class="pulse-dot"></span>
+        <div>
+          <strong>Staging Mode Active:</strong> Entries saved today remain editable in the <b>Temporary Table</b> until <b>6:00 PM IST</b>, when they finalize into Permanent Records &amp; dispatch email reports.
+        </div>
+      </div>
+      <span id="statementDateBadge" class="date-chip">Statement Date: --</span>
+    </div>
+
+    <!-- WORKSPACE TABS -->
+    <div class="segmented-tabs" role="tablist">
+      <button type="button" id="tabBtnDaily" class="seg-tab active" onclick="switchUserTab('daily')">
+        <span class="tab-step">1</span> Daily BO Summary
+      </button>
+      <button type="button" id="tabBtnStamp" class="seg-tab" onclick="switchUserTab('stamp')">
+        <span class="tab-step">2</span> Stamp Stock Register
+      </button>
+      <button type="button" id="tabBtnHistory" class="seg-tab" onclick="switchUserTab('history')">
+        <span class="tab-step">3</span> History &amp; Monthly Register
+      </button>
+    </div>
+
+    <!-- TAB 1: DAILY BO SUMMARY -->
+    <div id="tabDaily">
+      <!-- KPI STRIP -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">OPENING BALANCE (OB)</div>
+          <div class="kpi-value" id="kpiOb">₹0.00</div>
+          <div class="kpi-hint">Carried from previous CB</div>
+        </div>
+        <div class="kpi-card kpi-green">
+          <div class="kpi-label">TOTAL RECEIPTS (+)</div>
+          <div class="kpi-value text-green" id="kpiReceipts">₹0.00</div>
+          <div class="kpi-hint">Debit / Inflow heads</div>
+        </div>
+        <div class="kpi-card kpi-red">
+          <div class="kpi-label">TOTAL PAYMENTS (-)</div>
+          <div class="kpi-value text-red" id="kpiPayments">₹0.00</div>
+          <div class="kpi-hint">Credit / Outflow heads</div>
+        </div>
+        <div class="kpi-card kpi-gold">
+          <div class="kpi-label">CLOSING BALANCE (CB)</div>
+          <div class="kpi-value" id="kpiCb">₹0.00</div>
+          <div class="kpi-hint">OB + Receipts − Payments</div>
+        </div>
+      </div>
+
+      <div class="workspace-grid">
+        <!-- RECEIPTS TABLE -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">RECEIPTS (DEBIT / INFLOW)</h2>
+              <p class="card-sub">Tap any box to enter amount in ₹</p>
+            </div>
+            <span class="badge badge-green">INFLOW</span>
+          </div>
+          <div class="table-wrap">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th>Transaction Head</th>
+                  <th style="width:165px;" class="text-right">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody id="receiptsTbody"></tbody>
+              <tfoot>
+                <tr class="total-row">
+                  <td>TOTAL RECEIPTS</td>
+                  <td class="text-right" id="totalReceiptsCell">₹0.00</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- PAYMENTS & CASH TALLY -->
+        <div class="right-stack">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">PAYMENTS (CREDIT / OUTFLOW)</h2>
+                <p class="card-sub">Tap any box to enter amount in ₹</p>
+              </div>
+              <span class="badge badge-red">OUTFLOW</span>
+            </div>
+            <div class="table-wrap">
+              <table class="ledger-table">
+                <thead>
+                  <tr>
+                    <th>Transaction Head</th>
+                    <th style="width:165px;" class="text-right">Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody id="paymentsTbody"></tbody>
+                <tfoot>
+                  <tr class="total-row">
+                    <td>TOTAL PAYMENTS</td>
+                    <td class="text-right" id="totalPaymentsCell">₹0.00</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <!-- PHYSICAL CASH & DARPAN BODA VERIFICATION -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">CASH &amp; DARPAN / BODA TALLY</h2>
+                <p class="card-sub">Verify physical cash against calculated CB</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openCashModal()">🧮 Denomination Counter</button>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="inputOb">Opening Balance Override (₹)</label>
+                <input type="number" step="0.01" id="inputOb" class="amount-input clear-zero" oninput="recalculateBO()" />
+              </div>
+              <div class="form-group">
+                <label for="inputActualCash">Actual Physical Cash Counted (₹)</label>
+                <input type="number" step="0.01" id="inputActualCash" class="amount-input clear-zero" value="0" oninput="recalculateBO()" />
+              </div>
+              <div class="form-group">
+                <label for="inputBodaBalance">DARPAN / BODA Balance (₹)</label>
+                <input type="number" step="0.01" id="inputBodaBalance" class="amount-input clear-zero" value="0" oninput="recalculateBO()" />
+              </div>
+              <div class="form-group">
+                <label>Excess / Shortage &amp; Status</label>
+                <div id="tallyStatusBox" class="tally-pill">₹0.00 (Tallied)</div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="inputRemarks">Remarks / Remittance Details</label>
+              <textarea id="inputRemarks" rows="2" placeholder="Optional cash bag / remittance notes for Account Office..."></textarea>
+            </div>
+            <div class="card-actions-end">
+              <button type="button" class="btn btn-primary btn-lg" onclick="saveDailyToTemp()">💾 Save / Update in Temporary Staging</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: STAMP STOCK REGISTER -->
+    <div id="tabStamp" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">REVENUE STAMPS REGISTER</h2>
+            <p class="card-sub">Closing Qty = Opening + Received − Issued</p>
+          </div>
+          <span class="badge badge-amber" id="revSubtotalBadge">Subtotal: ₹0.00</span>
+        </div>
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Denom (₹)</th>
+                <th>Opening Qty</th>
+                <th>Received Qty</th>
+                <th>Issued / Sold Qty</th>
+                <th class="text-right">Closing Qty</th>
+                <th class="text-right">Closing Value (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="revenueStampTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">POSTAGE STAMPS REGISTER</h2>
+            <p class="card-sub">Closing Qty = Opening + Received − Issued</p>
+          </div>
+          <span class="badge badge-amber" id="posSubtotalBadge">Subtotal: ₹0.00</span>
+        </div>
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Denom (₹)</th>
+                <th>Opening Qty</th>
+                <th>Received Qty</th>
+                <th>Issued / Sold Qty</th>
+                <th class="text-right">Closing Qty</th>
+                <th class="text-right">Closing Value (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="postageStampTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card stamp-footer-bar">
+        <div>
+          <div class="kpi-label">COMBINED GRAND STAMP STOCK VALUE</div>
+          <div id="grandStampCostDisplay" class="grand-stamp-val">₹0.00</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-lg" onclick="saveStampsToTemp()">💾 Save Stamp Stock to Staging</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: HISTORY & MONTHLY REPORT -->
+    <div id="tabHistory" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">ACCOUNTING ARCHIVE &amp; MONTHLY REGISTER</h2>
+            <p class="card-sub">Download daily reports or the 31-day consolidated monthly Excel register</p>
+          </div>
+          <div class="subtab-group">
+            <button type="button" id="btnSubDaily" class="btn btn-primary btn-sm" onclick="switchHistorySubTab('daily')">Daily Permanent Records</button>
+            <button type="button" id="btnSubMonthly" class="btn btn-outline btn-sm" onclick="switchHistorySubTab('monthly')">Monthly Register (.xlsx)</button>
+          </div>
+        </div>
+
+        <!-- DAILY PERMANENT HISTORY TABLE -->
+        <div id="dailyHistoryContainer" class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th class="text-right">Opening Bal</th>
+                <th class="text-right">Receipts</th>
+                <th class="text-right">Payments</th>
+                <th class="text-right">Closing Bal</th>
+                <th class="text-right">Actual Cash</th>
+                <th class="text-right">Stamp Value</th>
+                <th>Status</th>
+                <th>Excel Actions</th>
+              </tr>
+            </thead>
+            <tbody id="dailyHistoryTbody"></tbody>
+          </table>
+        </div>
+
+        <!-- MONTHLY REPORT TABLE + DIRECT MONTH REGISTER DOWNLOAD -->
+        <div id="monthlyReportContainer" class="hidden">
+          <div class="monthly-download-bar">
+            <div>
+              <strong>31-Day Monthly BO Register (.xlsx)</strong>
+              <p class="card-sub">Exports the day-by-day Receipts &amp; Payments register (auto-emailed on the last day of every month).</p>
+            </div>
+            <div class="month-picker-controls">
+              <input type="month" id="monthlyExcelPicker" />
+              <button type="button" class="btn btn-outline btn-sm" onclick="previewMonthlyRegister()">👁 Preview Register</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="downloadMonthlyRegister()">⬇ Download Monthly .xlsx</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th>Tallied Period</th>
+                  <th>Days</th>
+                  <th class="text-right">Month OB</th>
+                  <th class="text-right">Total Receipts</th>
+                  <th class="text-right">Total Payments</th>
+                  <th class="text-right">Closing Bal</th>
+                  <th class="text-right">Stamp Stock</th>
+                  <th>Head-Wise Summary</th>
+                </tr>
+              </thead>
+              <tbody id="monthlyReportTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ADMIN OVERSIGHT WORKSPACE -->
+  <section id="adminWorkspace" class="container hidden">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">ADMIN OVERSIGHT — ALL BRANCH OFFICES</h2>
+          <p class="card-sub">Monitor daily staging, finalized submissions, and monthly registers across all BPMs</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="loadAdminUsers()">↻ Refresh Status</button>
+      </div>
+      <div class="table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>BPM Name</th>
+              <th>Branch Office</th>
+              <th>BO Code</th>
+              <th>Contact</th>
+              <th>Today's Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminUsersTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="adminDrilldownCard" class="card hidden">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" id="adminDrilldownTitle">User History</h2>
+          <p class="card-sub">Permanent daily records &amp; monthly Excel register</p>
+        </div>
+        <div class="month-picker-controls">
+          <input type="month" id="adminMonthlyPicker" />
+          <button type="button" class="btn btn-primary btn-sm" onclick="downloadAdminUserMonthlyExcel()">⬇ Monthly .xlsx</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('adminDrilldownCard').classList.add('hidden')">✕ Close</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th class="text-right">OB</th>
+              <th class="text-right">Receipts</th>
+              <th class="text-right">Payments</th>
+              <th class="text-right">CB</th>
+              <th class="text-right">Stamp Value</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminDrilldownTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- CASH DENOMINATION COUNTER MODAL -->
+  <div id="cashModal" class="modal-backdrop" onclick="backdropClose(event, 'cashModal')">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3>Physical Cash Denomination Counter</h3>
+          <p class="card-sub">Enter note/coin counts to compute total physical cash</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('cashModal')">✕</button>
+      </div>
+      <div class="table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Denomination</th>
+              <th style="width:150px;">Notes / Coins Count</th>
+              <th class="text-right">Amount (₹)</th>
+            </tr>
+          </thead>
+          <tbody id="cashDenomTbody"></tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td colspan="2">TOTAL PHYSICAL CASH</td>
+              <td class="text-right" id="cashModalTotal">₹0.00</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('cashModal')">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="applyCashCount()">Apply to Actual Cash</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ENHANCED PROFILE MODAL -->
+  <div id="profileModal" class="modal-backdrop" onclick="backdropClose(event, 'profileModal')">
+    <div class="modal-box profile-modal-box">
+      <div class="profile-banner">
+        <div class="profile-avatar-lg" id="profAvatarLg">BP</div>
+        <div class="profile-banner-info">
+          <div class="profile-role-chip" id="profRoleChip">BRANCH POSTMASTER</div>
+          <h3 id="profHeaderName">BPM Name</h3>
+          <p id="profHeaderEmail">email@indiapost.gov.in</p>
+        </div>
+        <button type="button" class="modal-close-light" onclick="closeModal('profileModal')">✕</button>
+      </div>
+
+      <form class="profile-form-body" onsubmit="saveProfile(event)">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="profName">Full Name</label>
+            <input type="text" id="profName" required />
+          </div>
+          <div class="form-group">
+            <label for="profPhone">Mobile Number</label>
+            <input type="text" id="profPhone" required />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="profBoName">Branch Office Name</label>
+            <input type="text" id="profBoName" required />
+          </div>
+          <div class="form-group">
+            <label for="profBoCode">BO Facility Code</label>
+            <input type="text" id="profBoCode" required />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="profEmailReadonly">Registered Email (Login ID)</label>
+            <input type="email" id="profEmailReadonly" disabled class="input-disabled" />
+          </div>
+          <div class="form-group">
+            <label for="profInitialOb">Default Initial Opening Balance (₹)</label>
+            <input type="number" step="0.01" id="profInitialOb" class="amount-input clear-zero" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('profileModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">✓ Save Profile Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SHEETJS EXCEL PREVIEW MODAL -->
+  <div id="excelPreviewModal" class="modal-backdrop" onclick="backdropClose(event, 'excelPreviewModal')">
+    <div class="modal-box modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="excelPreviewTitle">Excel Report Preview</h3>
+          <p class="card-sub">Live spreadsheet preview generated from server .xlsx</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('excelPreviewModal')">✕</button>
+      </div>
+      <div id="excelPreviewContent" class="table-wrap preview-scroll"></div>
+    </div>
+  </div>
+
+  <script src="/frontend/app.js"></script>
+</body>
+</html>
