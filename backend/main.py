@@ -11,7 +11,7 @@ from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import extract
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -123,31 +123,49 @@ ALGORITHM = "HS256"
 # Resolve frontend directory (bo_daily_summary_v2/frontend)
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
+PHONE_REGEX = r"^(\+91[\-\s]?)?[6-9][0-9]{9}$|^0[0-9]{2,4}[\-\s]?[0-9]{6,8}$"
+
 
 class RegisterRequest(BaseModel):
-    full_name: str
-    bo_name: str
-    bo_code: str
+    full_name: str = Field(..., min_length=2, max_length=120)
+    bo_name: str = Field(..., min_length=3, max_length=120)
+    bo_code: str = Field(..., min_length=3, max_length=50, pattern=r"^[A-Za-z0-9\-_]+$")
     email: EmailStr
-    phone: str
-    password: str
-    initial_ob: float = 0.0
+    phone: str = Field(..., pattern=PHONE_REGEX)
+    password: str = Field(..., min_length=6, max_length=128)
+    initial_ob: float = Field(default=0.0, ge=0.0)
     role: str = "USER"
     invite_code: str = ""
+
+    @field_validator("full_name", "bo_name", "bo_code")
+    @classmethod
+    def strip_and_check_blank(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank or whitespace only")
+        return cleaned
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=1)
     role: str
 
 
 class ProfileUpdateRequest(BaseModel):
-    full_name: str
-    bo_name: str
-    bo_code: str
-    phone: str
-    initial_ob: float
+    full_name: str = Field(..., min_length=2, max_length=120)
+    bo_name: str = Field(..., min_length=3, max_length=120)
+    bo_code: str = Field(..., min_length=3, max_length=50, pattern=r"^[A-Za-z0-9\-_]+$")
+    phone: str = Field(..., pattern=PHONE_REGEX)
+    initial_ob: float = Field(..., ge=0.0)
+
+    @field_validator("full_name", "bo_name", "bo_code")
+    @classmethod
+    def strip_and_check_blank(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank or whitespace only")
+        return cleaned
 
 
 class DailyRecordRequest(BaseModel):
@@ -277,6 +295,10 @@ def get_profile(user: User = Depends(get_current_user)):
 
 @app.put("/api/profile")
 def update_profile(req: ProfileUpdateRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    duplicate_code = db.query(User).filter(User.bo_code == req.bo_code, User.id != user.id).first()
+    if duplicate_code:
+        raise HTTPException(status_code=400, detail="BO Code already assigned to another account")
+
     user.full_name = req.full_name
     user.bo_name = req.bo_name
     user.bo_code = req.bo_code
