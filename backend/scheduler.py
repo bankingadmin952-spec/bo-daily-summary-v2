@@ -9,9 +9,7 @@ from database import SessionLocal
 from models import (
     User,
     TempDailyBORecord,
-    TempStampStockRecord,
     DailyBORecord,
-    StampStockRecord,
     MonthlyBOReport,
 )
 from excel_email import dispatch_daily_emails
@@ -19,8 +17,81 @@ from excel_email import dispatch_daily_emails
 _promotion_lock = threading.Lock()
 
 
+def build_stamp_dict_from_json(stamp_json: dict | None, total_cost: float = 0.0) -> dict | None:
+    if not stamp_json:
+        return None
+    rev = stamp_json.get("revenue", [])
+    pos = stamp_json.get("postage", [])
+    rev_cost = round(sum(float(i.get("cost", 0)) for i in rev), 2)
+    pos_cost = round(sum(float(i.get("cost", 0)) for i in pos), 2)
+    return {
+        "revenue_items_json": rev,
+        "postage_items_json": pos,
+        "revenue_total_cost": rev_cost,
+        "postage_total_cost": pos_cost,
+        "grand_stamp_cost": round(total_cost or (rev_cost + pos_cost), 2),
+    }
+
+
+def upsert_temp_into_permanent(
+    db: Session, temp_row: TempDailyBORecord, send_email: bool = True
+) -> tuple[DailyBORecord, dict | None]:
+    """Moves/upserts a single TempDailyBORecord row into DailyBORecord (Permanent Table) and returns (perm_row, email_result)."""
+    existing_perm = (
+        db.query(DailyBORecord)
+        .filter(
+            DailyBORecord.user_id == temp_row.user_id,
+            DailyBORecord.statement_date == temp_row.statement_date,
+        )
+        .first()
+    )
+
+    fields = {
+        "statement_date": temp_row.statement_date,
+        "opening_balance": temp_row.opening_balance,
+        "receipts_json": temp_row.receipts_json,
+        "payments_json": temp_row.payments_json,
+        "total_receipts": temp_row.total_receipts,
+        "total_payments": temp_row.total_payments,
+        "calculated_cb": temp_row.calculated_cb,
+        "actual_cash": temp_row.actual_cash,
+        "boda_balance": temp_row.boda_balance,
+        "excess_shortage": temp_row.excess_shortage,
+        "tally_status": temp_row.tally_status,
+        "stamp_stock_json": temp_row.stamp_stock_json,
+        "stamp_total_count": temp_row.stamp_total_count,
+        "stamp_total_cost": temp_row.stamp_total_cost,
+        "remarks": temp_row.remarks,
+    }
+
+    if existing_perm:
+        for k, v in fields.items():
+            setattr(existing_perm, k, v)
+        perm_row = existing_perm
+    else:
+        perm_row = DailyBORecord(user_id=temp_row.user_id, **fields)
+        db.add(perm_row)
+
+    db.flush()
+
+    email_result = None
+    if send_email:
+        user = db.query(User).filter(User.id == temp_row.user_id).first()
+        if user:
+            user_dict = {
+                "full_name": user.full_name,
+                "bo_name": user.bo_name,
+                "bo_code": user.bo_code,
+                "email": user.email,
+            }
+            stamp_dict = build_stamp_dict_from_json(temp_row.stamp_stock_json, temp_row.stamp_total_cost)
+            email_result = dispatch_daily_emails(user_dict, fields, stamp_dict)
+
+    return perm_row, email_result
+
+
 def promote_temp_to_permanent():
-    """Runs daily at 6:00 PM IST: moves temp records to permanent tables, sends emails, and clears temp tables."""
+    """End-of-day (6:00 PM IST) job: inserts/updates all Temp rows into Permanent table and clears Temp table."""
     with _promotion_lock:
         db: Session = SessionLocal()
         try:
@@ -28,102 +99,31 @@ def promote_temp_to_permanent():
             if not temp_records:
                 return
 
-            temp_stamps = {s.user_id: s for s in db.query(TempStampStockRecord).all()}
-
-            # 1. Promote Stamp Stock Records
-            for user_id, t_stamp in temp_stamps.items():
-                existing_stamp = db.query(StampStockRecord).filter(
-                    StampStockRecord.user_id == user_id,
-                    StampStockRecord.stock_date == t_stamp.stock_date,
-                ).first()
-
-                if existing_stamp:
-                    existing_stamp.revenue_items_json = t_stamp.revenue_items_json
-                    existing_stamp.postage_items_json = t_stamp.postage_items_json
-                    existing_stamp.revenue_total_cost = t_stamp.revenue_total_cost
-                    existing_stamp.postage_total_cost = t_stamp.postage_total_cost
-                    existing_stamp.grand_stamp_cost = t_stamp.grand_stamp_cost
-                else:
-                    db.add(
-                        StampStockRecord(
-                            user_id=user_id,
-                            stock_date=t_stamp.stock_date,
-                            revenue_items_json=t_stamp.revenue_items_json,
-                            postage_items_json=t_stamp.postage_items_json,
-                            revenue_total_cost=t_stamp.revenue_total_cost,
-                            postage_total_cost=t_stamp.postage_total_cost,
-                            grand_stamp_cost=t_stamp.grand_stamp_cost,
-                        )
-                    )
-
-            # 2. Promote Daily BO Records & Dispatch Emails
             for t_rec in temp_records:
-                existing_rec = db.query(DailyBORecord).filter(
-                    DailyBORecord.user_id == t_rec.user_id,
-                    DailyBORecord.statement_date == t_rec.statement_date,
-                ).first()
-
-                fields = {
-                    "statement_date": t_rec.statement_date,
-                    "opening_balance": t_rec.opening_balance,
-                    "receipts_json": t_rec.receipts_json,
-                    "payments_json": t_rec.payments_json,
-                    "total_receipts": t_rec.total_receipts,
-                    "total_payments": t_rec.total_payments,
-                    "calculated_cb": t_rec.calculated_cb,
-                    "actual_cash": t_rec.actual_cash,
-                    "boda_balance": t_rec.boda_balance,
-                    "excess_shortage": t_rec.excess_shortage,
-                    "tally_status": t_rec.tally_status,
-                    "remarks": t_rec.remarks,
-                }
-
-                if existing_rec:
-                    for k, v in fields.items():
-                        setattr(existing_rec, k, v)
-                else:
-                    db.add(DailyBORecord(user_id=t_rec.user_id, **fields))
-
-                user = db.query(User).filter(User.id == t_rec.user_id).first()
-                stamp_obj = temp_stamps.get(t_rec.user_id)
-                if user:
-                    user_dict = {
-                        "full_name": user.full_name,
-                        "bo_name": user.bo_name,
-                        "bo_code": user.bo_code,
-                        "email": user.email,
-                    }
-                    stamp_dict = (
-                        {
-                            "revenue_items_json": stamp_obj.revenue_items_json,
-                            "postage_items_json": stamp_obj.postage_items_json,
-                            "revenue_total_cost": stamp_obj.revenue_total_cost,
-                            "postage_total_cost": stamp_obj.postage_total_cost,
-                            "grand_stamp_cost": stamp_obj.grand_stamp_cost,
-                        }
-                        if stamp_obj
-                        else None
-                    )
-                    dispatch_daily_emails(user_dict, fields, stamp_dict)
+                upsert_temp_into_permanent(db, t_rec, send_email=True)
 
             db.commit()
 
-            # 3. Clear Temporary Tables completely
+            # Clear Temporary Table after end-of-day promotion
             db.query(TempDailyBORecord).delete()
-            db.query(TempStampStockRecord).delete()
             db.commit()
-            print("[Scheduler] 6:00 PM promotion completed & temp tables cleared.")
+            print("[Scheduler] End-of-day promotion completed & temp table cleared.")
         except Exception as e:
             db.rollback()
-            print(f"[Scheduler Error] Failed during 6:00 PM promotion: {e}")
+            print(f"[Scheduler Error] Failed during end-of-day promotion: {e}")
         finally:
             db.close()
 
 
 def generate_monthly_reports_up_to_yesterday():
     """
-    Tallies permanent records from the 1st of the month up to yesterday (today - 1 day)
-    and upserts into monthly_bo_reports for every user.
+    Tallies Permanent records from the 1st of the month up to yesterday
+    (or includes today if today's record has already been committed to Permanent Table).
+    Matches Excel Row 35 formulas:
+      - month_opening_balance = Day 1 OB (=B4)
+      - total_receipts = Day 1 OB + sum of pure receipt heads (=SUM(B35:Q35))
+      - total_payments = sum of payment heads (=SUM(T35:Z35))
+      - month_closing_balance = total_receipts - total_payments (=R35-AA35)
     """
     db: Session = SessionLocal()
     try:
@@ -134,12 +134,19 @@ def generate_monthly_reports_up_to_yesterday():
 
         users = db.query(User).filter(User.role == "USER").all()
         for user in users:
+            today_perm = (
+                db.query(DailyBORecord)
+                .filter(DailyBORecord.user_id == user.id, DailyBORecord.statement_date == today)
+                .first()
+            )
+            effective_end = today if (today_perm and today.month == period_start.month) else yesterday
+
             records = (
                 db.query(DailyBORecord)
                 .filter(
                     DailyBORecord.user_id == user.id,
                     DailyBORecord.statement_date >= period_start,
-                    DailyBORecord.statement_date <= yesterday,
+                    DailyBORecord.statement_date <= effective_end,
                 )
                 .order_by(DailyBORecord.statement_date.asc())
                 .all()
@@ -150,44 +157,44 @@ def generate_monthly_reports_up_to_yesterday():
 
             head_receipts = defaultdict(float)
             head_payments = defaultdict(float)
-            total_rec = 0.0
+            pure_rec_sum = 0.0
             total_pay = 0.0
 
             for r in records:
-                total_rec += float(r.total_receipts or 0.0)
-                total_pay += float(r.total_payments or 0.0)
                 for head, amt in (r.receipts_json or {}).items():
-                    head_receipts[head] += float(amt or 0.0)
+                    val = float(amt or 0.0)
+                    head_receipts[head] += val
+                    pure_rec_sum += val
                 for head, amt in (r.payments_json or {}).items():
-                    head_payments[head] += float(amt or 0.0)
+                    val = float(amt or 0.0)
+                    head_payments[head] += val
+                    total_pay += val
 
-            last_stamp = (
-                db.query(StampStockRecord)
+            month_ob = float(records[0].opening_balance or 0.0)
+            total_rec_with_first_ob = round(month_ob + pure_rec_sum, 2)
+            total_pay = round(total_pay, 2)
+            month_cb = round(total_rec_with_first_ob - total_pay, 2)
+
+            existing_report = (
+                db.query(MonthlyBOReport)
                 .filter(
-                    StampStockRecord.user_id == user.id,
-                    StampStockRecord.stock_date >= period_start,
-                    StampStockRecord.stock_date <= yesterday,
+                    MonthlyBOReport.user_id == user.id,
+                    MonthlyBOReport.report_month == report_month,
                 )
-                .order_by(StampStockRecord.stock_date.desc())
                 .first()
             )
 
-            existing_report = db.query(MonthlyBOReport).filter(
-                MonthlyBOReport.user_id == user.id,
-                MonthlyBOReport.report_month == report_month,
-            ).first()
-
             report_data = {
                 "period_start": period_start,
-                "period_end": yesterday,
+                "period_end": effective_end,
                 "days_submitted": len(records),
-                "month_opening_balance": records[0].opening_balance,
-                "total_receipts": round(total_rec, 2),
-                "total_payments": round(total_pay, 2),
-                "month_closing_balance": records[-1].calculated_cb,
+                "month_opening_balance": month_ob,
+                "total_receipts": total_rec_with_first_ob,
+                "total_payments": total_pay,
+                "month_closing_balance": month_cb,
                 "head_wise_receipts_json": dict(head_receipts),
                 "head_wise_payments_json": dict(head_payments),
-                "total_stamp_closing_value": last_stamp.grand_stamp_cost if last_stamp else 0.0,
+                "total_stamp_closing_value": records[-1].stamp_total_cost or 0.0,
             }
 
             if existing_report:
@@ -197,7 +204,7 @@ def generate_monthly_reports_up_to_yesterday():
                 db.add(MonthlyBOReport(user_id=user.id, report_month=report_month, **report_data))
 
         db.commit()
-        print(f"[Scheduler] Monthly reports updated for {report_month} ({period_start} to {yesterday}).")
+        print(f"[Scheduler] Monthly reports updated for {report_month} ({period_start} to {effective_end}).")
     except Exception as e:
         db.rollback()
         print(f"[Scheduler Error] Failed generating monthly report: {e}")
@@ -209,14 +216,12 @@ scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
 
 
 def start_scheduler():
-    # Daily at 6:00 PM (18:00): Move Temp -> Permanent and delete Temp rows
     scheduler.add_job(
         promote_temp_to_permanent,
         CronTrigger(hour=18, minute=0),
         id="daily_6pm_promotion",
         replace_existing=True,
     )
-    # Daily at 12:05 AM (00:05): Auto-tally Month 1st up to yesterday (covers 1st-of-month rollover too)
     scheduler.add_job(
         generate_monthly_reports_up_to_yesterday,
         CronTrigger(hour=0, minute=5),

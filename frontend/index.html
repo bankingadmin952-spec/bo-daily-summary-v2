@@ -4,11 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daily BO Summary v2.0 — India Post Branch Office Accounting</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b91c1c'/%3E%3Cpath d='M12 21h34l-5 6H12zm4 9h36l-5 6H16zm4 9h30l-5 6H20z' fill='%23f59e0b'/%3E%3Ccircle cx='48' cy='18' r='5' fill='%23fef3c7'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="/frontend/styles.css" />
+  <link rel="manifest" href="/frontend/manifest.json" />
 </head>
 <body>
 
@@ -19,8 +21,15 @@
   <header class="navbar">
     <div class="navbar-inner">
       <div class="brand">
-        <div class="brand-emblem">
-          <span class="brand-badge">INDIA POST</span>
+        <div class="brand-emblem" aria-hidden="true">
+          <svg class="bo-logo-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="64" height="64" rx="14" fill="#F59E0B"/>
+            <rect x="4" y="4" width="56" height="56" rx="11" fill="#991B1B"/>
+            <path d="M12 21H46L41 27H12V21Z" fill="#FBBF24"/>
+            <path d="M16 30H52L47 36H16V30Z" fill="#FDE68A"/>
+            <path d="M20 39H50L45 45H20V39Z" fill="#F59E0B"/>
+            <circle cx="48" cy="18" r="5" fill="#FEF3C7"/>
+          </svg>
         </div>
         <div>
           <div class="brand-title">Daily BO Summary <span class="version-pill">v2.0</span></div>
@@ -46,7 +55,19 @@
   <section id="authSection" class="auth-shell">
     <div class="auth-card">
       <div class="auth-hero">
-        <div class="auth-hero-badge">OFFICIAL BO PORTAL</div>
+        <div class="auth-logo-header">
+          <svg class="auth-logo-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="64" height="64" rx="16" fill="#B91C1C"/>
+            <path d="M12 21H46L41 27H12V21Z" fill="#FBBF24"/>
+            <path d="M16 30H52L47 36H16V30Z" fill="#FDE68A"/>
+            <path d="M20 39H50L45 45H20V39Z" fill="#F59E0B"/>
+            <circle cx="48" cy="18" r="5" fill="#FEF3C7"/>
+          </svg>
+          <div>
+            <div class="auth-hero-badge">INDIA POST • OFFICIAL BO PORTAL</div>
+            <div class="auth-brand-caption">Daily BO Summary &amp; Stamp Register v2.0</div>
+          </div>
+        </div>
         <h1 id="authTitle">BPM Portal Login</h1>
         <p id="authSubtitle">Sign in to record daily receipts, payments, cash tally, and stamp stock.</p>
       </div>
@@ -80,7 +101,7 @@
         </div>
       </form>
 
-      <!-- REGISTER FORM -->
+      <!-- REGISTER FORM (WITH 1ST OF MONTH OB & STAMP STOCK COUNT) -->
       <form id="registerForm" class="auth-form hidden" onsubmit="handleRegister(event)">
         <div class="form-group">
           <label for="regName">Full Name (BPM / Admin)</label>
@@ -98,7 +119,7 @@
         </div>
         <div class="form-row-2">
           <div class="form-group">
-            <label for="regEmail">Email Address</label>
+            <label for="regEmail">Email Address (Receives Reports)</label>
             <input type="email" id="regEmail" required placeholder="name@gmail.com" />
           </div>
           <div class="form-group">
@@ -106,24 +127,30 @@
             <input type="text" id="regPhone" required placeholder="9876543210" />
           </div>
         </div>
-        <div class="form-row-2">
-          <div class="form-group">
-            <label for="regInitialOb">Initial Opening Balance (₹)</label>
-            <input type="number" step="0.01" id="regInitialOb" class="amount-input clear-zero" value="0" />
-          </div>
-          <div class="form-group">
-            <label for="regPassword">Create Password</label>
-            <div class="password-wrap">
-              <input type="password" id="regPassword" required placeholder="Min 6 characters" />
-              <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('regPassword', this)" aria-label="Toggle password">👁</button>
-            </div>
+        <div class="form-group">
+          <label for="regPassword">Create Password</label>
+          <div class="password-wrap">
+            <input type="password" id="regPassword" required placeholder="Min 6 characters" />
+            <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('regPassword', this)" aria-label="Toggle password">👁</button>
           </div>
         </div>
-        <div id="adminInviteGroup" class="form-group hidden">
+
+        <!-- 1st of Month Opening Balance & Stamp Stock Baseline -->
+        <div id="regFirstMonthBlock" class="first-month-box">
+          <div class="first-month-title">1st of the Month Opening Balance &amp; Stamp Stock Count</div>
+          <div class="form-group">
+            <label for="regInitialOb">Opening Balance as on 1st of Month (₹)</label>
+            <input type="number" step="0.01" id="regInitialOb" class="amount-input clear-zero" value="0" required />
+          </div>
+          <div class="first-month-sub">Stamp &amp; Stationery Stock Count as on 1st of Month (Pieces):</div>
+          <div id="regStampInputsGrid" class="reg-stamp-grid"></div>
+        </div>
+
+        <div id="adminInviteGroup" class="form-group hidden" style="margin-top:12px;">
           <label for="regInviteCode">Admin Invite Code</label>
           <input type="text" id="regInviteCode" placeholder="Enter Admin Secret Code" />
         </div>
-        <button type="submit" class="btn btn-primary btn-lg btn-block">Create BO Account →</button>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:14px;">Create BO Account →</button>
         <div class="auth-footer-link">
           Already registered?
           <a href="#" onclick="toggleAuthMode('login'); return false;">Back to Sign In</a>
@@ -134,14 +161,19 @@
 
   <!-- BPM USER MAIN WORKSPACE -->
   <main id="userWorkspace" class="container hidden">
+    <!-- CALENDAR DATE PICKER & TEMP <-> PERMANENT STATUS BANNER -->
     <div class="staging-banner">
       <div class="staging-info">
         <span class="pulse-dot"></span>
-        <div>
-          <strong>Staging Mode Active:</strong> Entries saved today remain editable in the <b>Temporary Table</b> until <b>6:00 PM IST</b>, when they finalize into Permanent Records &amp; dispatch email reports.
+        <div class="date-picker-group">
+          <label for="statementDatePicker"><strong>📅 Calendar Date:</strong></label>
+          <input type="date" id="statementDatePicker" class="date-input-ctrl" onchange="loadForSelectedDate(this.value)" />
+          <span id="dateSourceBadge" class="badge badge-amber">Temp Buffer</span>
         </div>
       </div>
-      <span id="statementDateBadge" class="date-chip">Statement Date: --</span>
+      <div class="banner-actions">
+        <button type="button" class="btn btn-outline btn-sm" onclick="sendEmailNow()">✉️ Email User &amp; Admin</button>
+      </div>
     </div>
 
     <!-- WORKSPACE TABS -->
@@ -164,34 +196,34 @@
         <div class="kpi-card">
           <div class="kpi-label">OPENING BALANCE (OB)</div>
           <div class="kpi-value" id="kpiOb">₹0.00</div>
-          <div class="kpi-hint">Carried from previous CB</div>
+          <div class="kpi-hint">Included in Receipts</div>
         </div>
         <div class="kpi-card kpi-green">
-          <div class="kpi-label">TOTAL RECEIPTS (+)</div>
+          <div class="kpi-label">TOTAL RECEIPTS (INCL. OB)</div>
           <div class="kpi-value text-green" id="kpiReceipts">₹0.00</div>
-          <div class="kpi-hint">Debit / Inflow heads</div>
+          <div class="kpi-hint">OB + All Receipt Heads</div>
         </div>
         <div class="kpi-card kpi-red">
           <div class="kpi-label">TOTAL PAYMENTS (-)</div>
           <div class="kpi-value text-red" id="kpiPayments">₹0.00</div>
-          <div class="kpi-hint">Credit / Outflow heads</div>
+          <div class="kpi-hint">Credit / Outflow Heads</div>
         </div>
         <div class="kpi-card kpi-gold">
-          <div class="kpi-label">CLOSING BALANCE (CB)</div>
+          <div class="kpi-label">CLOSING BALANCE (CB) &amp; STAMPS</div>
           <div class="kpi-value" id="kpiCb">₹0.00</div>
-          <div class="kpi-hint">OB + Receipts − Payments</div>
+          <div class="kpi-hint kpi-stamp-line" id="kpiStampSummary">Stamps: 0 pcs (₹0.00)</div>
         </div>
       </div>
 
       <div class="workspace-grid">
-        <!-- RECEIPTS TABLE -->
+        <!-- RECEIPTS TABLE (OPENING BALANCE INCLUDED AS FIRST EDITABLE ROW) -->
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">RECEIPTS (DEBIT / INFLOW)</h2>
-              <p class="card-sub">Tap any box to enter amount in ₹</p>
+              <h2 class="card-title">RECEIPTS (INCLUDING OPENING BALANCE)</h2>
+              <p class="card-sub">OB is added to Receipts; edit OB or any head below</p>
             </div>
-            <span class="badge badge-green">INFLOW</span>
+            <span class="badge badge-green">OB + INFLOW</span>
           </div>
           <div class="table-wrap">
             <table class="ledger-table">
@@ -204,7 +236,7 @@
               <tbody id="receiptsTbody"></tbody>
               <tfoot>
                 <tr class="total-row">
-                  <td>TOTAL RECEIPTS</td>
+                  <td>TOTAL RECEIPTS (INCL. OB)</td>
                   <td class="text-right" id="totalReceiptsCell">₹0.00</td>
                 </tr>
               </tfoot>
@@ -212,7 +244,7 @@
           </div>
         </div>
 
-        <!-- PAYMENTS & CASH TALLY -->
+        <!-- PAYMENTS & CLOSING BALANCE / STAMP STOCK RECEIPT -->
         <div class="right-stack">
           <div class="card">
             <div class="card-header">
@@ -241,20 +273,37 @@
             </div>
           </div>
 
-          <!-- PHYSICAL CASH & DARPAN BODA VERIFICATION -->
+          <!-- CLOSING BALANCE RECEIPT, STAMP STOCK COUNT & CASH TALLY -->
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">CASH &amp; DARPAN / BODA TALLY</h2>
-                <p class="card-sub">Verify physical cash against calculated CB</p>
+                <h2 class="card-title">CLOSING BALANCE RECEIPT &amp; STAMP STOCK</h2>
+                <p class="card-sub">Live Cash CB paired with Stamp Stock Count</p>
               </div>
               <button type="button" class="btn btn-outline btn-sm" onclick="openCashModal()">🧮 Denomination Counter</button>
             </div>
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="inputOb">Opening Balance Override (₹)</label>
-                <input type="number" step="0.01" id="inputOb" class="amount-input clear-zero" oninput="recalculateBO()" />
+
+            <!-- Live Closing Balance & Stamp Stock Count Summary Box -->
+            <div class="cb-stamp-receipt-box">
+              <div class="cb-receipt-row">
+                <span><strong>Calculated Closing Balance (Cash CB):</strong></span>
+                <span class="cb-receipt-highlight" id="receiptBoxCb">₹0.00</span>
               </div>
+              <div class="cb-receipt-row">
+                <span>Revenue Ticket Stock Count:</span>
+                <span id="receiptBoxRevStamp">0 pcs (₹0.00)</span>
+              </div>
+              <div class="cb-receipt-row">
+                <span>Postage &amp; Stationery Stock Count:</span>
+                <span id="receiptBoxPosStamp">0 pcs (₹0.00)</span>
+              </div>
+              <div class="cb-receipt-row cb-receipt-total">
+                <span>Total Stamp Stock Count &amp; Value:</span>
+                <span id="receiptBoxGrandStamp">0 pcs — ₹0.00</span>
+              </div>
+            </div>
+
+            <div class="form-row-2">
               <div class="form-group">
                 <label for="inputActualCash">Actual Physical Cash Counted (₹)</label>
                 <input type="number" step="0.01" id="inputActualCash" class="amount-input clear-zero" value="0" oninput="recalculateBO()" />
@@ -263,7 +312,7 @@
                 <label for="inputBodaBalance">DARPAN / BODA Balance (₹)</label>
                 <input type="number" step="0.01" id="inputBodaBalance" class="amount-input clear-zero" value="0" oninput="recalculateBO()" />
               </div>
-              <div class="form-group">
+              <div class="form-group" style="grid-column: 1 / -1;">
                 <label>Excess / Shortage &amp; Status</label>
                 <div id="tallyStatusBox" class="tally-pill">₹0.00 (Tallied)</div>
               </div>
@@ -273,7 +322,8 @@
               <textarea id="inputRemarks" rows="2" placeholder="Optional cash bag / remittance notes for Account Office..."></textarea>
             </div>
             <div class="card-actions-end">
-              <button type="button" class="btn btn-primary btn-lg" onclick="saveDailyToTemp()">💾 Save / Update in Temporary Staging</button>
+              <button type="button" class="btn btn-outline" onclick="saveDailyRecord(false)">💾 Save Draft (Temp)</button>
+              <button type="button" class="btn btn-primary btn-lg" onclick="saveDailyRecord(true)">✅ Update / Submit to Permanent</button>
             </div>
           </div>
         </div>
@@ -285,19 +335,23 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">REVENUE STAMPS REGISTER</h2>
-            <p class="card-sub">Closing Qty = Opening + Received − Issued</p>
+            <h2 class="card-title">REVENUE TICKET REGISTER</h2>
+            <p class="card-sub">Closing Qty = Opening + Addition/Recv − Issued</p>
           </div>
-          <span class="badge badge-amber" id="revSubtotalBadge">Subtotal: ₹0.00</span>
+          <div class="badge-group">
+            <span class="badge badge-blue" id="revCountBadge">Count: 0 pcs</span>
+            <span class="badge badge-amber" id="revSubtotalBadge">Value: ₹0.00</span>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="ledger-table">
             <thead>
               <tr>
-                <th>Denom (₹)</th>
-                <th>Opening Qty</th>
-                <th>Received Qty</th>
-                <th>Issued / Sold Qty</th>
+                <th>Item / Denomination</th>
+                <th style="width:105px;">Rate (₹)</th>
+                <th style="width:115px;">Opening Qty</th>
+                <th style="width:125px;">Addition (+)</th>
+                <th style="width:120px;">Issued (-)</th>
                 <th class="text-right">Closing Qty</th>
                 <th class="text-right">Closing Value (₹)</th>
               </tr>
@@ -310,19 +364,23 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">POSTAGE STAMPS REGISTER</h2>
-            <p class="card-sub">Closing Qty = Opening + Received − Issued</p>
+            <h2 class="card-title">POSTAGE STAMPS &amp; STATIONERY REGISTER</h2>
+            <p class="card-sub">Includes ₹10, ₹20 Stamps, Postcard, ILC, Stationary, Envelop &amp; Others</p>
           </div>
-          <span class="badge badge-amber" id="posSubtotalBadge">Subtotal: ₹0.00</span>
+          <div class="badge-group">
+            <span class="badge badge-blue" id="posCountBadge">Count: 0 pcs</span>
+            <span class="badge badge-amber" id="posSubtotalBadge">Value: ₹0.00</span>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="ledger-table">
             <thead>
               <tr>
-                <th>Denom (₹)</th>
-                <th>Opening Qty</th>
-                <th>Received Qty</th>
-                <th>Issued / Sold Qty</th>
+                <th>Stamp / Stationery Item</th>
+                <th style="width:105px;">Rate (₹)</th>
+                <th style="width:115px;">Opening Qty</th>
+                <th style="width:125px;">Addition (+)</th>
+                <th style="width:120px;">Issued (-)</th>
                 <th class="text-right">Closing Qty</th>
                 <th class="text-right">Closing Value (₹)</th>
               </tr>
@@ -334,10 +392,13 @@
 
       <div class="card stamp-footer-bar">
         <div>
-          <div class="kpi-label">COMBINED GRAND STAMP STOCK VALUE</div>
-          <div id="grandStampCostDisplay" class="grand-stamp-val">₹0.00</div>
+          <div class="kpi-label">COMBINED STAMP STOCK COUNT &amp; VALUE</div>
+          <div class="stamp-grand-pair">
+            <span id="grandStampCountDisplay" class="grand-stamp-count">0 pcs</span>
+            <span id="grandStampCostDisplay" class="grand-stamp-val">₹0.00</span>
+          </div>
         </div>
-        <button type="button" class="btn btn-primary btn-lg" onclick="saveStampsToTemp()">💾 Save Stamp Stock to Staging</button>
+        <button type="button" class="btn btn-primary btn-lg" onclick="saveStampsToTemp()">💾 Save Stamp Stock to Temp</button>
       </div>
     </div>
 
@@ -347,7 +408,7 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">ACCOUNTING ARCHIVE &amp; MONTHLY REGISTER</h2>
-            <p class="card-sub">Download daily reports or the 31-day consolidated monthly Excel register</p>
+            <p class="card-sub">Edit any past permanent record via calendar or download Excel reports</p>
           </div>
           <div class="subtab-group">
             <button type="button" id="btnSubDaily" class="btn btn-primary btn-sm" onclick="switchHistorySubTab('daily')">Daily Permanent Records</button>
@@ -362,13 +423,12 @@
               <tr>
                 <th>Date</th>
                 <th class="text-right">Opening Bal</th>
-                <th class="text-right">Receipts</th>
+                <th class="text-right">Receipts (incl. OB)</th>
                 <th class="text-right">Payments</th>
                 <th class="text-right">Closing Bal</th>
-                <th class="text-right">Actual Cash</th>
-                <th class="text-right">Stamp Value</th>
+                <th class="text-right">Stamp Count / Value</th>
                 <th>Status</th>
-                <th>Excel Actions</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="dailyHistoryTbody"></tbody>
@@ -546,7 +606,7 @@
             <input type="email" id="profEmailReadonly" disabled class="input-disabled" />
           </div>
           <div class="form-group">
-            <label for="profInitialOb">Default Initial Opening Balance (₹)</label>
+            <label for="profInitialOb">1st-of-Month Opening Balance (₹)</label>
             <input type="number" step="0.01" id="profInitialOb" class="amount-input clear-zero" required />
           </div>
         </div>

@@ -21,6 +21,8 @@
   --success-bg: #dcfce7;
   --danger: #dc2626;
   --danger-bg: #fee2e2;
+  --blue: #1e40af;
+  --blue-bg: #dbeafe;
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
   --shadow-lg: 0 20px 38px rgba(15, 23, 42, 0.18);
@@ -91,7 +93,7 @@ input[type="number"] {
 }
 
 /* ==========================================================================
-   TOP NAVIGATION BAR
+   TOP NAVIGATION BAR & BRAND LOGO
    ========================================================================== */
 .navbar {
   background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
@@ -118,6 +120,15 @@ input[type="number"] {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.bo-logo-svg {
+  width: 42px;
+  height: 42px;
+  display: block;
+  flex-shrink: 0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 .brand-badge {
@@ -258,7 +269,7 @@ input[type="number"] {
 .btn-ghost-light:hover { background: rgba(255, 255, 255, 0.24); }
 
 /* ==========================================================================
-   AUTHENTICATION SCREEN
+   AUTHENTICATION SCREEN & 1ST-OF-MONTH BASELINE
    ========================================================================== */
 .auth-shell {
   min-height: calc(100vh - 72px);
@@ -273,7 +284,7 @@ input[type="number"] {
 
 .auth-card {
   width: 100%;
-  max-width: 480px;
+  max-width: 560px;
   background: var(--surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -287,6 +298,27 @@ input[type="number"] {
   border-bottom: 1px solid var(--border-light);
 }
 
+.auth-logo-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.auth-logo-svg {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  box-shadow: 0 4px 10px rgba(185, 28, 28, 0.25);
+}
+
+.auth-brand-caption {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
 .auth-hero-badge {
   display: inline-block;
   font-size: 11px;
@@ -296,7 +328,7 @@ input[type="number"] {
   background: #fee2e2;
   padding: 3px 9px;
   border-radius: 999px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .auth-hero h1 {
@@ -341,6 +373,52 @@ input[type="number"] {
   padding: 20px 26px 26px;
 }
 
+.first-month-box {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  margin-top: 8px;
+}
+
+.first-month-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--primary);
+  margin-bottom: 10px;
+}
+
+.first-month-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.reg-stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.reg-stamp-item {
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.reg-stamp-item label {
+  font-size: 11px;
+  font-weight: 700;
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+}
+.reg-stamp-item input {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
 .password-wrap {
   position: relative;
   display: flex;
@@ -374,7 +452,7 @@ input[type="number"] {
 .auth-footer-link a:hover { text-decoration: underline; }
 
 /* ==========================================================================
-   MAIN WORKSPACE & LAYOUT
+   MAIN WORKSPACE & CALENDAR DATE BAR
    ========================================================================== */
 .container {
   max-width: 1240px;
@@ -403,6 +481,23 @@ input[type="number"] {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+}
+
+.date-picker-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.date-input-ctrl {
+  width: auto !important;
+  padding: 6px 10px !important;
+  font-weight: 700;
+  font-size: 13.5px !important;
+  border: 1px solid #f59e0b !important;
+  background: #fff;
 }
 
 .pulse-dot {
@@ -412,16 +507,6 @@ input[type="number"] {
   background: var(--accent-dark);
   flex-shrink: 0;
   box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
-}
-
-.date-chip {
-  background: #fef3c7;
-  border: 1px solid #f59e0b;
-  color: #92400e;
-  font-weight: 700;
-  font-size: 12.5px;
-  padding: 5px 12px;
-  border-radius: 999px;
 }
 
 /* Segmented Tabs */
@@ -516,6 +601,11 @@ input[type="number"] {
   margin-top: 2px;
 }
 
+.kpi-stamp-line {
+  color: #92400e;
+  font-weight: 700;
+}
+
 /* Cards & Grids */
 .workspace-grid {
   display: grid;
@@ -566,7 +656,40 @@ input[type="number"] {
 .card-actions-end {
   display: flex;
   justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
   margin-top: 14px;
+}
+
+/* Closing Balance & Stamp Stock Receipt Box */
+.cb-stamp-receipt-box {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.cb-receipt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.cb-receipt-highlight {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.cb-receipt-total {
+  border-top: 1px dashed var(--border);
+  padding-top: 7px;
+  margin-bottom: 0;
+  font-weight: 700;
+  color: var(--success);
 }
 
 /* Forms */
@@ -592,6 +715,7 @@ input[type="email"],
 input[type="password"],
 input[type="number"],
 input[type="month"],
+input[type="date"],
 textarea,
 select {
   width: 100%;
@@ -662,6 +786,11 @@ input:focus, textarea:focus, select:focus {
   background: #f8fafc;
 }
 
+.ledger-table tr.ob-row td {
+  background: #eff6ff;
+  font-weight: 700;
+}
+
 .ledger-table tr.total-row td {
   background: var(--accent-soft);
   font-weight: 800;
@@ -678,10 +807,28 @@ input:focus, textarea:focus, select:focus {
   background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
 }
 
+.stamp-grand-pair {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.grand-stamp-count {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--blue);
+}
+
 .grand-stamp-val {
   font-size: 24px;
   font-weight: 800;
   color: var(--primary);
+}
+
+.badge-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* Monthly Register Download Bar */
@@ -860,6 +1007,7 @@ input:focus, textarea:focus, select:focus {
 .badge-green { background: var(--success-bg); color: #166534; }
 .badge-amber { background: var(--accent-soft); color: #92400e; }
 .badge-red { background: var(--danger-bg); color: #991b1b; }
+.badge-blue { background: var(--blue-bg); color: var(--blue); }
 
 .action-cell {
   display: flex;
