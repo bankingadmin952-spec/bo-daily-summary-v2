@@ -68,7 +68,7 @@ let revenueRows = JSON.parse(JSON.stringify(DEFAULT_REVENUE_ITEMS));
 let postageRows = JSON.parse(JSON.stringify(DEFAULT_POSTAGE_ITEMS));
 
 /* ==========================================================================
-   1. AUTO-CLEAR '0' ON TOUCH/FOCUS & PREVENT WHEEL SCROLL ACCIDENTS
+1. AUTO-CLEAR '0' ON TOUCH/FOCUS & PREVENT WHEEL SCROLL ACCIDENTS
    ========================================================================== */
 document.addEventListener("focusin", (e) => {
   const el = e.target;
@@ -98,7 +98,7 @@ document.addEventListener("wheel", () => {
 }, { passive: true });
 
 /* ==========================================================================
-   2. TOAST NOTIFICATIONS & API HELPER (WEB + APK COMPATIBLE)
+2. TOAST NOTIFICATIONS & API HELPER (WEB + APK COMPATIBLE)
    ========================================================================== */
 function showToast(message, type = "info") {
   const container = document.getElementById("toastContainer");
@@ -146,7 +146,7 @@ function getInitials(name) {
 }
 
 /* ==========================================================================
-   3. AUTHENTICATION & 1ST-OF-MONTH REGISTRATION BASELINE
+3. AUTHENTICATION, FORGOT PASSWORD OTP & 1ST-OF-MONTH REGISTRATION BASELINE
    ========================================================================== */
 function buildRegistrationStampGrid() {
   const grid = document.getElementById("regStampInputsGrid");
@@ -177,12 +177,24 @@ function buildRegistrationStampGrid() {
 
 function setAuthRole(role) {
   authRole = role;
-  document.getElementById("authTitle").textContent =
-    role === "USER" ? "BPM Portal Login" : "Admin Oversight Login";
-  document.getElementById("authSubtitle").textContent =
-    role === "USER"
-      ? "Sign in to record daily receipts, payments, cash tally, and stamp stock."
-      : "Sign in to monitor Branch Office submissions and monthly registers.";
+  const fpBox = document.getElementById("forgotPasswordBox");
+  const isForgotOpen = fpBox && !fpBox.classList.contains("hidden");
+
+  if (isForgotOpen) {
+    document.getElementById("authTitle").textContent = "Reset Portal Password";
+    document.getElementById("authSubtitle").textContent =
+      "Verify your email address with a 6-digit OTP to set a new password.";
+    const fpRoleSelect = document.getElementById("fpRole");
+    if (fpRoleSelect) fpRoleSelect.value = role;
+  } else {
+    document.getElementById("authTitle").textContent =
+      role === "USER" ? "BPM Portal Login" : "Admin Oversight Login";
+    document.getElementById("authSubtitle").textContent =
+      role === "USER"
+        ? "Sign in to record daily receipts, payments, cash tally, and stamp stock."
+        : "Sign in to monitor Branch Office submissions and monthly registers.";
+  }
+
   document.getElementById("roleUserBtn").classList.toggle("active", role === "USER");
   document.getElementById("roleAdminBtn").classList.toggle("active", role === "ADMIN");
   document.getElementById("adminInviteGroup").classList.toggle("hidden", role !== "ADMIN");
@@ -190,6 +202,11 @@ function setAuthRole(role) {
 }
 
 function toggleAuthMode(mode) {
+  const fpBox = document.getElementById("forgotPasswordBox");
+  if (fpBox) fpBox.classList.add("hidden");
+  const showForgotBtn = document.getElementById("showForgotPwdBtn");
+  if (showForgotBtn) showForgotBtn.classList.remove("hidden");
+
   document.getElementById("loginForm").classList.toggle("hidden", mode !== "login");
   document.getElementById("registerForm").classList.toggle("hidden", mode !== "register");
   if (mode === "register") {
@@ -197,6 +214,127 @@ function toggleAuthMode(mode) {
       authRole === "USER" ? "Register Branch Office" : "Register Admin Account";
   } else {
     setAuthRole(authRole);
+  }
+}
+
+function toggleForgotPassword(show) {
+  const loginForm = document.getElementById("loginForm");
+  const registerForm = document.getElementById("registerForm");
+  const fpBox = document.getElementById("forgotPasswordBox");
+  const showBtn = document.getElementById("showForgotPwdBtn");
+  if (!fpBox) return;
+
+  if (show) {
+    if (loginForm) loginForm.classList.add("hidden");
+    if (registerForm) registerForm.classList.add("hidden");
+    if (showBtn) showBtn.classList.add("hidden");
+    fpBox.classList.remove("hidden");
+
+    document.getElementById("authTitle").textContent = "Reset Portal Password";
+    document.getElementById("authSubtitle").textContent =
+      "Verify your email address with a 6-digit OTP to set a new password.";
+
+    const fpRoleSelect = document.getElementById("fpRole");
+    if (fpRoleSelect) fpRoleSelect.value = authRole;
+
+    const loginEmail = document.getElementById("loginEmail")?.value?.trim();
+    if (loginEmail && document.getElementById("fpEmail")) {
+      document.getElementById("fpEmail").value = loginEmail;
+    }
+  } else {
+    fpBox.classList.add("hidden");
+    if (loginForm) loginForm.classList.remove("hidden");
+    if (showBtn) showBtn.classList.remove("hidden");
+    setAuthRole(authRole);
+  }
+}
+
+async function handleSendResetOtp() {
+  const email = document.getElementById("fpEmail")?.value.trim();
+  const role = document.getElementById("fpRole")?.value || authRole;
+  if (!email) {
+    showToast("Please enter your registered email address.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("sendOtpBtn");
+  btn.disabled = true;
+  btn.textContent = "Sending...";
+
+  try {
+    const res = await apiFetch("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email, role })
+    });
+    const data = await res.json();
+    showToast(data.message || "6-digit OTP sent to your email!", "success");
+    document.getElementById("fpOtpStep")?.classList.remove("hidden");
+    btn.textContent = "Resend OTP";
+  } catch (err) {
+    showToast(err.message, "error");
+    btn.textContent = "Send OTP";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleConfirmPasswordReset() {
+  const email = document.getElementById("fpEmail")?.value.trim();
+  const role = document.getElementById("fpRole")?.value || authRole;
+  const otp = document.getElementById("fpOtp")?.value.trim();
+  const newPassword = document.getElementById("fpNewPassword")?.value || "";
+
+  if (!email) {
+    showToast("Please enter your registered email address.", "error");
+    return;
+  }
+  if (!otp || otp.length !== 6) {
+    showToast("Please enter the 6-digit OTP sent to your email.", "error");
+    return;
+  }
+  if (newPassword.length < 6) {
+    showToast("New password must be at least 6 characters.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("confirmResetBtn");
+  btn.disabled = true;
+  btn.textContent = "Verifying...";
+
+  try {
+    const res = await apiFetch("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({
+        email,
+        role,
+        otp,
+        new_password: newPassword
+      })
+    });
+    const data = await res.json();
+    showToast(data.message || "Password reset successful!", "success");
+
+    document.getElementById("fpOtp").value = "";
+    document.getElementById("fpNewPassword").value = "";
+    document.getElementById("fpOtpStep")?.classList.add("hidden");
+    const sendBtn = document.getElementById("sendOtpBtn");
+    if (sendBtn) sendBtn.textContent = "Send OTP";
+
+    setAuthRole(role);
+    toggleForgotPassword(false);
+
+    if (document.getElementById("loginEmail")) {
+      document.getElementById("loginEmail").value = email;
+    }
+    if (document.getElementById("loginPassword")) {
+      document.getElementById("loginPassword").value = "";
+      document.getElementById("loginPassword").focus();
+    }
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Verify OTP & Reset Password →";
   }
 }
 
@@ -283,7 +421,7 @@ function logout() {
 }
 
 /* ==========================================================================
-   4. WORKSPACE INITIALIZATION & CALENDAR DATE PULL (PERMANENT -> TEMP)
+4. WORKSPACE INITIALIZATION & CALENDAR DATE PULL (PERMANENT -> TEMP)
    ========================================================================== */
 async function bootApp() {
   buildRegistrationStampGrid();
@@ -521,7 +659,7 @@ async function sendEmailNow() {
 }
 
 /* ==========================================================================
-   5. STAMP STOCK & STATIONERY REGISTER
+5. STAMP STOCK & STATIONERY REGISTER
    ========================================================================== */
 function mergeStampItems(defaults, savedList, carryForwardMode) {
   if (!savedList || !savedList.length) return JSON.parse(JSON.stringify(defaults));
@@ -672,7 +810,7 @@ async function saveStampsToTemp() {
 }
 
 /* ==========================================================================
-   6. TABS, HISTORY & MONTHLY REGISTER
+6. TABS, HISTORY & MONTHLY REGISTER
    ========================================================================== */
 function switchUserTab(tab) {
   document.getElementById("tabDaily").classList.toggle("hidden", tab !== "daily");
@@ -813,7 +951,7 @@ async function previewMonthlyRegister() {
 }
 
 /* ==========================================================================
-   7. EXCEL DOWNLOAD & IN-BROWSER PREVIEW
+7. EXCEL DOWNLOAD & IN-BROWSER PREVIEW
    ========================================================================== */
 async function downloadExcel(recordId, dateStr) {
   try {
@@ -846,7 +984,7 @@ async function previewExcel(recordId, dateStr) {
 }
 
 /* ==========================================================================
-   8. CASH COUNTER & ENHANCED PROFILE MODAL
+8. CASH COUNTER & ENHANCED PROFILE MODAL
    ========================================================================== */
 function buildCashDenomTable() {
   document.getElementById("cashDenomTbody").innerHTML = CASH_DENOMS.map(
@@ -925,7 +1063,7 @@ async function saveProfile(e) {
 }
 
 /* ==========================================================================
-   9. ADMIN OVERSIGHT
+9. ADMIN OVERSIGHT
    ========================================================================== */
 async function loadAdminUsers() {
   const res = await apiFetch("/api/admin/users");

@@ -89,8 +89,14 @@
           <input type="email" id="loginEmail" required placeholder="bpm@indiapost.gov.in" autocomplete="email" />
         </div>
         <div class="form-group">
-          <label for="loginPassword">Password</label>
-          <div class="password-wrap">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label for="loginPassword" style="margin-bottom:0;">Password</label>
+            <button type="button" id="showForgotPwdBtn" onclick="toggleForgotPassword(true)"
+                    style="background:none; border:none; color:#b91c1c; font-size:0.85rem; font-weight:600; cursor:pointer; padding:0; text-decoration:underline;">
+              Forgot Password?
+            </button>
+          </div>
+          <div class="password-wrap" style="margin-top:6px;">
             <input type="password" id="loginPassword" required placeholder="Enter your password" autocomplete="current-password" />
             <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('loginPassword', this)" aria-label="Toggle password">👁</button>
           </div>
@@ -101,6 +107,55 @@
           <a href="#" onclick="toggleAuthMode('register'); return false;">Register BO Account</a>
         </div>
       </form>
+
+      <!-- FORGOT PASSWORD / EMAIL OTP VERIFICATION PANEL -->
+      <div id="forgotPasswordBox" class="auth-form hidden">
+        <div style="padding:14px; border:1px solid #fed7aa; border-radius:10px; background:#fffbeb; margin-bottom:14px;">
+          <strong style="display:block; color:#991b1b; font-size:0.95rem; margin-bottom:4px;">Reset Password via Email OTP</strong>
+          <span style="font-size:0.84rem; color:#4b5563;">Enter your registered email address and role to receive a 6-digit verification code.</span>
+        </div>
+
+        <div class="form-group">
+          <label for="fpRole">Portal Role</label>
+          <select id="fpRole">
+            <option value="USER">BPM User Portal</option>
+            <option value="ADMIN">Admin Oversight</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="fpEmail">Registered Email Address</label>
+          <div style="display:flex; gap:8px;">
+            <input type="email" id="fpEmail" placeholder="bpm@indiapost.gov.in" style="flex:1;" />
+            <button type="button" id="sendOtpBtn" class="btn btn-primary" onclick="handleSendResetOtp()" style="white-space:nowrap;">
+              Send OTP
+            </button>
+          </div>
+        </div>
+
+        <div id="fpOtpStep" class="hidden">
+          <div class="form-group">
+            <label for="fpOtp">6-Digit Email OTP</label>
+            <input type="text" id="fpOtp" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit OTP"
+                   style="letter-spacing:4px; font-weight:700; text-align:center;" />
+          </div>
+          <div class="form-group">
+            <label for="fpNewPassword">Create New Password</label>
+            <div class="password-wrap">
+              <input type="password" id="fpNewPassword" placeholder="Min 6 characters" />
+              <button type="button" class="toggle-pass-btn" onclick="togglePasswordVisibility('fpNewPassword', this)" aria-label="Toggle password">👁</button>
+            </div>
+          </div>
+          <button type="button" id="confirmResetBtn" class="btn btn-primary btn-lg btn-block" onclick="handleConfirmPasswordReset()">
+            Verify OTP &amp; Reset Password →
+          </button>
+        </div>
+
+        <div class="auth-footer-link">
+          Remembered your password?
+          <a href="#" onclick="toggleForgotPassword(false); return false;">Back to Sign In</a>
+        </div>
+      </div>
 
       <!-- REGISTER FORM (WITH 1ST OF MONTH OB & STAMP STOCK COUNT) -->
       <form id="registerForm" class="auth-form hidden" onsubmit="handleRegister(event)">

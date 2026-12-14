@@ -28,6 +28,8 @@ class User(Base):
     role = Column(String(20), default="USER", nullable=False)
     initial_ob = Column(Float, default=0.0, nullable=False)
     initial_stamps_json = Column(JSON, nullable=True)
+    reset_otp_hash = Column(String(255), nullable=True)
+    reset_otp_expires_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     temp_records = relationship("TempDailyBORecord", back_populates="user", cascade="all, delete-orphan")

@@ -1,6 +1,7 @@
 import calendar
 import os
 import re
+import secrets
 from pathlib import Path
 from urllib.parse import quote
 from contextlib import asynccontextmanager
@@ -31,6 +32,7 @@ from excel_email import (
     build_monthly_excel_workbook,
     dispatch_daily_emails,
     dispatch_monthly_emails,
+    send_password_reset_otp_email,
 )
 from scheduler import (
     start_scheduler,
@@ -158,6 +160,18 @@ class LoginRequest(BaseModel):
     email: EmailStr
     password: str
     role: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+    role: str = "USER"
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    role: str = "USER"
+    otp: str = Field(..., min_length=6, max_length=6)
+    new_password: str = Field(..., min_length=6)
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -293,6 +307,52 @@ def login_user(req: LoginRequest, db: Session = Depends(get_db)):
     if not user or not pwd_context.verify(req.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email, password, or portal role")
     return {"token": create_token(user), "role": user.role}
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == str(req.email), User.role == req.role).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found with this email and portal role")
+
+    otp_code = f"{secrets.randbelow(1000000):06d}"
+    user.reset_otp_hash = pwd_context.hash(otp_code)
+    user.reset_otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    db.commit()
+
+    try:
+        send_password_reset_otp_email(user.email, user.full_name, user.bo_code, otp_code)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to send OTP email: {e}")
+
+    return {"message": f"6-digit OTP sent to {user.email}. Valid for 10 minutes."}
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == str(req.email), User.role == req.role).first()
+    if not user or not user.reset_otp_hash or not user.reset_otp_expires_at:
+        raise HTTPException(status_code=400, detail="No active OTP request found. Please request a new OTP.")
+
+    expires_at = user.reset_otp_expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+    if datetime.now(timezone.utc) > expires_at:
+        user.reset_otp_hash = None
+        user.reset_otp_expires_at = None
+        db.commit()
+        raise HTTPException(status_code=400, detail="OTP has expired. Please request a new one.")
+
+    if not pwd_context.verify(req.otp.strip(), user.reset_otp_hash):
+        raise HTTPException(status_code=400, detail="Invalid OTP code")
+
+    user.password_hash = pwd_context.hash(req.new_password)
+    user.reset_otp_hash = None
+    user.reset_otp_expires_at = None
+    db.commit()
+
+    return {"message": "Password reset successful! You can now sign in with your new password."}
 
 
 @app.get("/api/profile")
