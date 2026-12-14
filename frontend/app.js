@@ -3,7 +3,7 @@
    ========================================================================== */
 
 // Set your live Vercel deployment URL here so the Android APK connects to your cloud backend
-const PRODUCTION_BACKEND_URL = "https://bo-daily-summary-v2.vercel.app/";
+const PRODUCTION_BACKEND_URL = "https://bo-daily-summary-v2.vercel.app";
 
 const isNativeApp =
   window.location.protocol === "capacitor:" ||
