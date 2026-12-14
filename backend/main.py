@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import extract
+from sqlalchemy import extract, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
@@ -275,22 +275,25 @@ def cascade_recalculate_following_days(db: Session, user_id: int, from_date: dat
 # ==============================================================================
 @app.post("/api/auth/register")
 def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
-    if req.role == "ADMIN" and req.invite_code != ADMIN_INVITE_CODE:
+    clean_role = req.role.strip().upper()
+    clean_email = str(req.email).strip().lower()
+
+    if clean_role == "ADMIN" and req.invite_code != ADMIN_INVITE_CODE:
         raise HTTPException(status_code=403, detail="Invalid Admin Invite Code")
 
-    if db.query(User).filter(User.email == str(req.email)).first():
+    if db.query(User).filter(func.lower(User.email) == clean_email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
-    if db.query(User).filter(User.bo_code == req.bo_code.strip()).first():
+    if db.query(User).filter(func.lower(User.bo_code) == req.bo_code.strip().lower()).first():
         raise HTTPException(status_code=400, detail="BO Code already registered")
 
     user = User(
         full_name=req.full_name.strip(),
         bo_name=req.bo_name.strip(),
         bo_code=req.bo_code.strip(),
-        email=str(req.email),
+        email=clean_email,
         phone=req.phone.strip(),
         password_hash=pwd_context.hash(req.password),
-        role=req.role,
+        role=clean_role,
         initial_ob=req.initial_ob,
         initial_stamps_json=req.initial_stamps_json,
     )
@@ -303,7 +306,13 @@ def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
 
 @app.post("/api/auth/login")
 def login_user(req: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == str(req.email), User.role == req.role).first()
+    clean_email = str(req.email).strip().lower()
+    clean_role = req.role.strip().upper()
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == clean_email, func.upper(User.role) == clean_role)
+        .first()
+    )
     if not user or not pwd_context.verify(req.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email, password, or portal role")
     return {"token": create_token(user), "role": user.role}
@@ -311,7 +320,13 @@ def login_user(req: LoginRequest, db: Session = Depends(get_db)):
 
 @app.post("/api/auth/forgot-password")
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == str(req.email), User.role == req.role).first()
+    clean_email = str(req.email).strip().lower()
+    clean_role = req.role.strip().upper()
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == clean_email, func.upper(User.role) == clean_role)
+        .first()
+    )
     if not user:
         raise HTTPException(status_code=404, detail="No account found with this email and portal role")
 
@@ -330,7 +345,13 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
 
 @app.post("/api/auth/reset-password")
 def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == str(req.email), User.role == req.role).first()
+    clean_email = str(req.email).strip().lower()
+    clean_role = req.role.strip().upper()
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == clean_email, func.upper(User.role) == clean_role)
+        .first()
+    )
     if not user or not user.reset_otp_hash or not user.reset_otp_expires_at:
         raise HTTPException(status_code=400, detail="No active OTP request found. Please request a new OTP.")
 
