@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Daily BO Summary v2.0 — India Post",
+  "short_name": "BO Summary",
+  "description": "India Post Branch Office daily receipts, payments, cash tally, and stamp stock register.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f5f9",
+  "theme_color": "#b91c1c",
+  "icons": [
+    {
+      "src": "/frontend/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/frontend/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
