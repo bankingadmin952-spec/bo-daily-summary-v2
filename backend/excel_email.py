@@ -130,10 +130,10 @@ def build_excel_workbook(user: dict, tally: dict, stamp: dict | None) -> BytesIO
 def _connect_smtp(smtp_server: str, smtp_port: int):
     context = ssl.create_default_context()
     if smtp_port == 465:
-        server = smtplib.SMTP_SSL(smtp_server, 465, timeout=30, context=context)
+        server = smtplib.SMTP_SSL(smtp_server, 465, timeout=15, context=context)
         server.ehlo()
         return server
-    server = smtplib.SMTP(smtp_server, smtp_port, timeout=30)
+    server = smtplib.SMTP(smtp_server, smtp_port, timeout=15)
     server.ehlo()
     server.starttls(context=context)
     server.ehlo()
@@ -144,10 +144,10 @@ def _send_smtp_to_recipients(recipients: list[tuple[str, str]], html_body: str, 
     load_dotenv(BASE_DIR / ".env", override=True)
     load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
-    sender = (os.getenv("SENDER_EMAIL") or "").strip()
-    password = (os.getenv("SENDER_APP_PASSWORD") or "").strip().replace(" ", "")
-    smtp_server = (os.getenv("SMTP_SERVER") or "smtp.gmail.com").strip()
-    smtp_port = int((os.getenv("SMTP_PORT") or "587").strip())
+    sender = (os.getenv("SENDER_EMAIL") or "").strip().strip('"').strip("'")
+    password = (os.getenv("SENDER_APP_PASSWORD") or "").strip().strip('"').strip("'").replace(" ", "")
+    smtp_server = (os.getenv("SMTP_SERVER") or "smtp.gmail.com").strip().strip('"').strip("'")
+    smtp_port = int((os.getenv("SMTP_PORT") or "587").strip().strip('"').strip("'"))
 
     if not sender or not password or "your_" in sender or "your_" in password:
         err_msg = "SENDER_EMAIL or SENDER_APP_PASSWORD is missing or still has placeholder text in .env"
@@ -162,8 +162,8 @@ def _send_smtp_to_recipients(recipients: list[tuple[str, str]], html_body: str, 
         try:
             server = _connect_smtp(smtp_server, smtp_port)
         except (smtplib.SMTPServerDisconnected, OSError):
-            # Fallback to SSL port 465 if STARTTLS port 587 was closed by firewall/ISP
-            server = _connect_smtp(smtp_server, 465)
+            alt_port = 465 if smtp_port == 587 else 587
+            server = _connect_smtp(smtp_server, alt_port)
 
         server.login(sender, password)
 
@@ -216,7 +216,7 @@ def _send_smtp_to_recipients(recipients: list[tuple[str, str]], html_body: str, 
 
 def dispatch_daily_emails(user: dict, tally: dict, stamp: dict | None) -> dict:
     load_dotenv(BASE_DIR / ".env", override=True)
-    admin_email = (os.getenv("COMMON_ADMIN_EMAIL") or "").strip()
+    admin_email = (os.getenv("COMMON_ADMIN_EMAIL") or "").strip().strip('"').strip("'")
     user_email = (user.get("email") or "").strip()
 
     excel_buf = build_excel_workbook(user, tally, stamp)
@@ -460,7 +460,7 @@ def build_monthly_excel_workbook(user: dict, year: int, month: int, records_by_d
 
 def dispatch_monthly_emails(user: dict, year: int, month: int, records_by_day: dict, stamps_by_day: dict) -> dict:
     load_dotenv(BASE_DIR / ".env", override=True)
-    admin_email = (os.getenv("COMMON_ADMIN_EMAIL") or "").strip()
+    admin_email = (os.getenv("COMMON_ADMIN_EMAIL") or "").strip().strip('"').strip("'")
     user_email = (user.get("email") or "").strip()
 
     month_name = calendar.month_name[month]
@@ -499,10 +499,10 @@ def send_password_reset_otp_email(to_email: str, full_name: str, bo_code: str, o
     load_dotenv(BASE_DIR / ".env", override=True)
     load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
-    sender = (os.getenv("SENDER_EMAIL") or "").strip()
-    password = (os.getenv("SENDER_APP_PASSWORD") or "").strip().replace(" ", "")
-    smtp_server = (os.getenv("SMTP_SERVER") or "smtp.gmail.com").strip()
-    smtp_port = int((os.getenv("SMTP_PORT") or "587").strip())
+    sender = (os.getenv("SENDER_EMAIL") or "").strip().strip('"').strip("'")
+    password = (os.getenv("SENDER_APP_PASSWORD") or "").strip().strip('"').strip("'").replace(" ", "")
+    smtp_server = (os.getenv("SMTP_SERVER") or "smtp.gmail.com").strip().strip('"').strip("'")
+    smtp_port = int((os.getenv("SMTP_PORT") or "587").strip().strip('"').strip("'"))
 
     if not sender or not password or "your_" in sender or "your_" in password:
         raise RuntimeError("SENDER_EMAIL or SENDER_APP_PASSWORD is missing or invalid on the server.")
@@ -544,7 +544,8 @@ def send_password_reset_otp_email(to_email: str, full_name: str, bo_code: str, o
         try:
             server = _connect_smtp(smtp_server, smtp_port)
         except (smtplib.SMTPServerDisconnected, OSError):
-            server = _connect_smtp(smtp_server, 465)
+            alt_port = 465 if smtp_port == 587 else 587
+            server = _connect_smtp(smtp_server, alt_port)
 
         server.login(sender, password)
         server.sendmail(sender, [to_email.strip()], msg.as_string())
