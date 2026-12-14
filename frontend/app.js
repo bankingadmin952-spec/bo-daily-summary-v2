@@ -1006,3 +1006,8 @@ function backdropClose(e, id) {
 }
 
 window.addEventListener("DOMContentLoaded", bootApp);
+if ("serviceWorker" in navigator && !isNativeApp) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/frontend/sw.js", { scope: "/" }).catch(() => {});
+  });
+}

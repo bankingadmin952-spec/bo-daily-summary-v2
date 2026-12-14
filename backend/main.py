@@ -41,8 +41,6 @@ from scheduler import (
     generate_monthly_reports_up_to_yesterday,
 )
 
-Base.metadata.create_all(bind=engine)
-
 
 def build_content_disposition(raw_name: str, suffix: str) -> str:
     """Builds an ASCII + UTF-8 RFC 5987 Content-Disposition header safe for Unicode names."""
@@ -98,6 +96,11 @@ def send_all_monthly_excel_emails(target_year: int | None = None, target_month: 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception as db_init_err:
+        print(f"[Startup DB Warning] {db_init_err}")
+
     if not os.getenv("VERCEL"):
         start_scheduler()
         if not scheduler.get_job("monthly_excel_email_dispatch"):
@@ -110,7 +113,7 @@ async def lifespan(app: FastAPI):
                 minute=30,
                 timezone=ZoneInfo("Asia/Kolkata"),
             )
-    generate_monthly_reports_up_to_yesterday()
+        generate_monthly_reports_up_to_yesterday()
     yield
     if not os.getenv("VERCEL") and scheduler.running:
         scheduler.shutdown()
@@ -118,7 +121,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Daily BO Summary v2.0", lifespan=lifespan)
 
-# Allow Android APK (Capacitor / WebView) and local/cloud origins to access API & download headers
+# Allow Android APK (Capacitor / PWA / WebView) and local/cloud origins to access API & download headers
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -879,9 +882,25 @@ def admin_user_history(target_user_id: int, admin: User = Depends(get_admin_user
     }
 
 
-app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
+@app.get("/frontend/sw.js")
+def serve_service_worker():
+    sw_file = FRONTEND_DIR / "sw.js"
+    if sw_file.exists():
+        return FileResponse(
+            str(sw_file),
+            media_type="application/javascript",
+            headers={"Service-Worker-Allowed": "/"},
+        )
+    raise HTTPException(status_code=404, detail="Service worker not found")
+
+
+if FRONTEND_DIR.exists():
+    app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
 
 
 @app.get("/")
 def serve_index():
-    return FileResponse(str(FRONTEND_DIR / "index.html"))
+    index_file = FRONTEND_DIR / "index.html"
+    if index_file.exists():
+        return FileResponse(str(index_file))
+    return {"status": "Daily BO Summary v2.0 API running"}
