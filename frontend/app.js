@@ -1,41 +1,74 @@
 /* ==========================================================================
-   Daily BO Summary v2.0 — Frontend Application Controller
+   Daily BO Summary v2.0 — Frontend Application Controller (Web + Android APK)
    ========================================================================== */
+
+// Set your live Vercel deployment URL here so the Android APK connects to your cloud backend
+const PRODUCTION_BACKEND_URL = "https://bo-daily-summary-v2.vercel.app/";
+
+const isNativeApp =
+  window.location.protocol === "capacitor:" ||
+  window.location.protocol === "file:" ||
+  (window.location.hostname === "localhost" && window.location.port === "");
+
+const API_BASE_URL = isNativeApp ? PRODUCTION_BACKEND_URL.replace(/\/$/, "") : "";
 
 const RECEIPT_HEADS = [
   "Cash from AO",
-  "EMO Receipt",
+  "Stamp Sale / Misc",
   "SB Deposit",
+  "SSA Deposit",
+  "SSA DF",
   "RD Deposit",
   "RD Default Fee",
-  "SSA Deposit",
-  "RPLI / PLI",
-  "VPP / COD",
+  "RPLI",
+  "PLI",
+  "PLI DF",
+  "TD",
   "IPPB / AEPS Deposit",
-  "DLC (Digital Life Cert)",
+  "VPP / COD",
   "Speed Post / Regd",
-  "Stamp Sale / Misc"
+  "EMO Receipt",
+  "DLC (Digital Life Cert)"
 ];
 
 const PAYMENT_HEADS = [
-  "SB Withdrawal",
-  "IPPB / AEPS Withdrawal",
-  "EMO Paid",
   "Cash Remittance to AO",
+  "SB Withdrawal",
+  "EMO Paid",
+  "COD DIGI",
+  "SPEED DIGI",
+  "IPPB / AEPS Withdrawal",
   "Other Payments"
 ];
 
-const REVENUE_DENOMS = [1, 2, 5, 10, 20, 50, 100];
-const POSTAGE_DENOMS = [1, 2, 5, 10, 15, 20, 25, 50];
+const DEFAULT_REVENUE_ITEMS = [
+  { name: "Revenue Ticket (₹1)", denom: 1, open: 0, recv: 0, issued: 0, close: 0, cost: 0 }
+];
+
+const DEFAULT_POSTAGE_ITEMS = [
+  { name: "Postage Stamp ₹1", denom: 1, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Postage Stamp ₹2", denom: 2, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Postage Stamp ₹5", denom: 5, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Postage Stamp ₹10", denom: 10, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Postage Stamp ₹20", denom: 20, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Postcard", denom: 0.5, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "ILC (Inland Letter Card)", denom: 2.5, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Stationary", denom: 1, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Envelop", denom: 5, open: 0, recv: 0, issued: 0, close: 0, cost: 0 },
+  { name: "Others", denom: 1, open: 0, recv: 0, issued: 0, close: 0, cost: 0 }
+];
+
 const CASH_DENOMS = [500, 200, 100, 50, 20, 10, 5, 2, 1];
 
 let authRole = "USER";
 let currentUserProfile = null;
-let todayDateStr = "";
+let selectedDateStr = "";
 let selectedAdminTargetUser = null;
+let revenueRows = JSON.parse(JSON.stringify(DEFAULT_REVENUE_ITEMS));
+let postageRows = JSON.parse(JSON.stringify(DEFAULT_POSTAGE_ITEMS));
 
 /* ==========================================================================
-   1. AUTO-CLEAR '0' ON TOUCH/FOCUS & RESTORE ON EMPTY BLUR
+   1. AUTO-CLEAR '0' ON TOUCH/FOCUS & PREVENT WHEEL SCROLL ACCIDENTS
    ========================================================================== */
 document.addEventListener("focusin", (e) => {
   const el = e.target;
@@ -58,7 +91,6 @@ document.addEventListener("focusout", (e) => {
   }
 });
 
-// Prevent mouse wheel scroll from accidentally altering number fields
 document.addEventListener("wheel", () => {
   if (document.activeElement && document.activeElement.type === "number") {
     document.activeElement.blur();
@@ -66,7 +98,7 @@ document.addEventListener("wheel", () => {
 }, { passive: true });
 
 /* ==========================================================================
-   2. TOAST NOTIFICATIONS & API HELPER
+   2. TOAST NOTIFICATIONS & API HELPER (WEB + APK COMPATIBLE)
    ========================================================================== */
 function showToast(message, type = "info") {
   const container = document.getElementById("toastContainer");
@@ -95,7 +127,8 @@ async function apiFetch(url, options = {}) {
   if (options.body && !(options.body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(url, { ...options, headers });
+  const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+  const res = await fetch(fullUrl, { ...options, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "Request failed" }));
     throw new Error(err.detail || "API Error");
@@ -113,8 +146,35 @@ function getInitials(name) {
 }
 
 /* ==========================================================================
-   3. AUTHENTICATION
+   3. AUTHENTICATION & 1ST-OF-MONTH REGISTRATION BASELINE
    ========================================================================== */
+function buildRegistrationStampGrid() {
+  const grid = document.getElementById("regStampInputsGrid");
+  if (!grid) return;
+  const items = [
+    { label: "Revenue Ticket (₹1)", denom: 1, group: "revenue" },
+    { label: "Postage Stamp ₹1", denom: 1, group: "postage" },
+    { label: "Postage Stamp ₹2", denom: 2, group: "postage" },
+    { label: "Postage Stamp ₹5", denom: 5, group: "postage" },
+    { label: "Postage Stamp ₹10", denom: 10, group: "postage" },
+    { label: "Postage Stamp ₹20", denom: 20, group: "postage" },
+    { label: "Postcard", denom: 0.5, group: "postage" },
+    { label: "ILC (Inland Letter Card)", denom: 2.5, group: "postage" },
+    { label: "Stationary", denom: 1, group: "postage" },
+    { label: "Envelop", denom: 5, group: "postage" },
+    { label: "Others", denom: 1, group: "postage" }
+  ];
+  grid.innerHTML = items.map(item => `
+    <div class="reg-stamp-item">
+      <label>${item.label}</label>
+      <input type="number" min="0" value="0" class="amount-input clear-zero"
+        data-reg-stamp-label="${item.label}"
+        data-reg-stamp-denom="${item.denom}"
+        data-reg-stamp-group="${item.group}" />
+    </div>
+  `).join("");
+}
+
 function setAuthRole(role) {
   authRole = role;
   document.getElementById("authTitle").textContent =
@@ -126,6 +186,7 @@ function setAuthRole(role) {
   document.getElementById("roleUserBtn").classList.toggle("active", role === "USER");
   document.getElementById("roleAdminBtn").classList.toggle("active", role === "ADMIN");
   document.getElementById("adminInviteGroup").classList.toggle("hidden", role !== "ADMIN");
+  document.getElementById("regFirstMonthBlock").classList.toggle("hidden", role === "ADMIN");
 }
 
 function toggleAuthMode(mode) {
@@ -170,6 +231,25 @@ async function handleLogin(e) {
 
 async function handleRegister(e) {
   e.preventDefault();
+  const revList = [];
+  const posList = [];
+  document.querySelectorAll("[data-reg-stamp-label]").forEach(inp => {
+    const qty = parseInt(inp.value, 10) || 0;
+    const denom = parseFloat(inp.dataset.regStampDenom);
+    const name = inp.dataset.regStampLabel;
+    const entry = {
+      name,
+      denom,
+      open: qty,
+      recv: 0,
+      issued: 0,
+      close: qty,
+      cost: +(qty * denom).toFixed(2)
+    };
+    if (inp.dataset.regStampGroup === "revenue") revList.push(entry);
+    else posList.push(entry);
+  });
+
   try {
     const res = await apiFetch("/api/auth/register", {
       method: "POST",
@@ -180,6 +260,7 @@ async function handleRegister(e) {
         email: document.getElementById("regEmail").value.trim(),
         phone: document.getElementById("regPhone").value.trim(),
         initial_ob: parseFloat(document.getElementById("regInitialOb").value) || 0,
+        initial_stamps_json: { revenue: revList, postage: posList },
         password: document.getElementById("regPassword").value,
         role: authRole,
         invite_code: document.getElementById("regInviteCode").value.trim()
@@ -188,7 +269,7 @@ async function handleRegister(e) {
     const data = await res.json();
     localStorage.setItem("bo_token", data.token);
     localStorage.setItem("bo_role", data.role);
-    showToast("BO Account created successfully!", "success");
+    showToast("BO Account created with 1st-of-month baseline!", "success");
     await bootApp();
   } catch (err) {
     showToast(err.message, "error");
@@ -202,9 +283,10 @@ function logout() {
 }
 
 /* ==========================================================================
-   4. WORKSPACE INITIALIZATION
+   4. WORKSPACE INITIALIZATION & CALENDAR DATE PULL (PERMANENT -> TEMP)
    ========================================================================== */
 async function bootApp() {
+  buildRegistrationStampGrid();
   const token = getToken();
   if (!token) return;
 
@@ -231,9 +313,10 @@ async function bootApp() {
     } else {
       document.getElementById("userWorkspace").classList.remove("hidden");
       buildAccountingRows();
-      buildStampTables();
       buildCashDenomTable();
-      await initTodayWorkspace();
+      const initRes = await apiFetch("/api/records/init-today");
+      const initData = await initRes.json();
+      applyLoadedDatePayload(initData);
     }
   } catch (err) {
     logout();
@@ -241,7 +324,17 @@ async function bootApp() {
 }
 
 function buildAccountingRows() {
-  document.getElementById("receiptsTbody").innerHTML = RECEIPT_HEADS.map((head, idx) => `
+  const obRowHtml = `
+    <tr class="ob-row">
+      <td>Opening Balance (OB — Editable)</td>
+      <td>
+        <input type="number" step="0.01" id="inputOb"
+          class="amount-input clear-zero" value="0" oninput="recalculateBO()" />
+      </td>
+    </tr>
+  `;
+
+  const receiptRowsHtml = RECEIPT_HEADS.map((head, idx) => `
     <tr>
       <td>${head}</td>
       <td>
@@ -250,6 +343,8 @@ function buildAccountingRows() {
       </td>
     </tr>
   `).join("");
+
+  document.getElementById("receiptsTbody").innerHTML = obRowHtml + receiptRowsHtml;
 
   document.getElementById("paymentsTbody").innerHTML = PAYMENT_HEADS.map((head, idx) => `
     <tr>
@@ -262,15 +357,49 @@ function buildAccountingRows() {
   `).join("");
 }
 
-async function initTodayWorkspace() {
-  const res = await apiFetch("/api/records/init-today");
-  const data = await res.json();
-  todayDateStr = data.today;
-  document.getElementById("statementDateBadge").textContent = `Statement Date: ${todayDateStr}`;
+async function loadForSelectedDate(dateStr) {
+  if (!dateStr) return;
+  try {
+    const res = await apiFetch(`/api/records/by-date?target_date=${dateStr}`);
+    const data = await res.json();
+    applyLoadedDatePayload(data);
+    if (data.source_type === "permanent") {
+      showToast(`Retrieved pre-stored record for ${dateStr} into Temp Table`, "info");
+    }
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function applyLoadedDatePayload(data) {
+  selectedDateStr = data.date;
+  const datePicker = document.getElementById("statementDatePicker");
+  if (datePicker) datePicker.value = selectedDateStr;
+
+  const badge = document.getElementById("dateSourceBadge");
+  if (badge) {
+    if (data.source_type === "permanent") {
+      badge.textContent = "Loaded from Permanent Table into Temp";
+      badge.className = "badge badge-green";
+    } else if (data.source_type === "temp") {
+      badge.textContent = "Temp Table Draft (6:00 PM Auto-Commit)";
+      badge.className = "badge badge-amber";
+    } else {
+      badge.textContent = "New Date Entry (Temp Table)";
+      badge.className = "badge badge-blue";
+    }
+  }
+
   document.getElementById("inputOb").value = Number(data.opening_balance || 0).toFixed(2);
 
-  if (data.temp_draft) {
-    const d = data.temp_draft;
+  document.querySelectorAll(".rec-input").forEach(inp => (inp.value = 0));
+  document.querySelectorAll(".pay-input").forEach(inp => (inp.value = 0));
+  document.getElementById("inputActualCash").value = 0;
+  document.getElementById("inputBodaBalance").value = 0;
+  document.getElementById("inputRemarks").value = "";
+
+  if (data.draft) {
+    const d = data.draft;
     document.querySelectorAll(".rec-input").forEach(inp => {
       const val = d.receipts_json?.[inp.dataset.recHead];
       if (val !== undefined && val !== null) inp.value = val;
@@ -284,39 +413,39 @@ async function initTodayWorkspace() {
     document.getElementById("inputRemarks").value = d.remarks || "";
   }
 
-  if (data.last_stamp?.revenue) {
-    populateStampRows("rev", data.last_stamp.revenue, Boolean(data.temp_draft));
-  }
-  if (data.last_stamp?.postage) {
-    populateStampRows("pos", data.last_stamp.postage, Boolean(data.temp_draft));
-  }
-
+  const carryForward = data.stamp?.mode === "carry_forward" || data.stamp?.mode === "empty";
+  revenueRows = mergeStampItems(DEFAULT_REVENUE_ITEMS, data.stamp?.revenue, carryForward);
+  postageRows = mergeStampItems(DEFAULT_POSTAGE_ITEMS, data.stamp?.postage, carryForward);
+  renderStampTables();
   recalculateBO();
-  recalculateStamps();
 }
 
 function recalculateBO() {
   const ob = parseFloat(document.getElementById("inputOb").value) || 0;
-  let totalRec = 0;
+  let pureReceipts = 0;
   document.querySelectorAll(".rec-input").forEach(inp => {
-    totalRec += parseFloat(inp.value) || 0;
+    pureReceipts += parseFloat(inp.value) || 0;
   });
+
+  const totalRecInclOb = +(ob + pureReceipts).toFixed(2);
 
   let totalPay = 0;
   document.querySelectorAll(".pay-input").forEach(inp => {
     totalPay += parseFloat(inp.value) || 0;
   });
+  totalPay = +totalPay.toFixed(2);
 
-  const cb = ob + totalRec - totalPay;
+  const cb = +(totalRecInclOb - totalPay).toFixed(2);
   const actualCash = parseFloat(document.getElementById("inputActualCash").value) || 0;
-  const diff = actualCash - cb;
+  const diff = +(actualCash - cb).toFixed(2);
 
   document.getElementById("kpiOb").textContent = `₹${ob.toFixed(2)}`;
-  document.getElementById("kpiReceipts").textContent = `₹${totalRec.toFixed(2)}`;
+  document.getElementById("kpiReceipts").textContent = `₹${totalRecInclOb.toFixed(2)}`;
   document.getElementById("kpiPayments").textContent = `₹${totalPay.toFixed(2)}`;
   document.getElementById("kpiCb").textContent = `₹${cb.toFixed(2)}`;
-  document.getElementById("totalReceiptsCell").textContent = `₹${totalRec.toFixed(2)}`;
+  document.getElementById("totalReceiptsCell").textContent = `₹${totalRecInclOb.toFixed(2)}`;
   document.getElementById("totalPaymentsCell").textContent = `₹${totalPay.toFixed(2)}`;
+  document.getElementById("receiptBoxCb").textContent = `₹${cb.toFixed(2)}`;
 
   let status = "Tallied";
   let color = "var(--success)";
@@ -331,11 +460,13 @@ function recalculateBO() {
   box.style.background = bg;
   box.textContent = `₹${diff.toFixed(2)} (${status})`;
 
-  return { ob, totalRec, totalPay, cb, actualCash, diff, status };
+  return { ob, totalRecInclOb, totalPay, cb, actualCash, diff, status };
 }
 
-async function saveDailyToTemp() {
+async function saveDailyRecord(commitToPermanent = true) {
   const calc = recalculateBO();
+  const st = recalculateStamps();
+
   const receipts_json = {};
   document.querySelectorAll(".rec-input").forEach(inp => {
     receipts_json[inp.dataset.recHead] = parseFloat(inp.value) || 0;
@@ -349,19 +480,38 @@ async function saveDailyToTemp() {
     const res = await apiFetch("/api/records", {
       method: "POST",
       body: JSON.stringify({
-        statement_date: todayDateStr,
+        statement_date: selectedDateStr,
         opening_balance: calc.ob,
         receipts_json,
         payments_json,
-        total_receipts: calc.totalRec,
+        total_receipts: calc.totalRecInclOb,
         total_payments: calc.totalPay,
         calculated_cb: calc.cb,
         actual_cash: calc.actualCash,
         boda_balance: parseFloat(document.getElementById("inputBodaBalance").value) || 0,
         excess_shortage: calc.diff,
         tally_status: calc.status,
-        remarks: document.getElementById("inputRemarks").value.trim()
+        stamp_stock_json: { revenue: st.revItems, postage: st.posItems },
+        stamp_total_count: st.grandQty,
+        stamp_total_cost: st.grandCost,
+        remarks: document.getElementById("inputRemarks").value.trim(),
+        commit_to_permanent: commitToPermanent
       })
+    });
+    const data = await res.json();
+    showToast(data.message, "success");
+    if (commitToPermanent) {
+      await loadForSelectedDate(selectedDateStr);
+    }
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function sendEmailNow() {
+  try {
+    const res = await apiFetch(`/api/records/send-email-now?target_date=${selectedDateStr}`, {
+      method: "POST"
     });
     const data = await res.json();
     showToast(data.message, "success");
@@ -371,80 +521,133 @@ async function saveDailyToTemp() {
 }
 
 /* ==========================================================================
-   5. STAMP STOCK REGISTER
+   5. STAMP STOCK & STATIONERY REGISTER
    ========================================================================== */
-function buildStampTables() {
-  document.getElementById("revenueStampTbody").innerHTML = REVENUE_DENOMS.map(d => `
-    <tr data-stamp-type="rev" data-denom="${d}">
-      <td><b>₹${d}</b></td>
-      <td><input type="number" min="0" class="amount-input st-open clear-zero" value="0" oninput="recalculateStamps()" /></td>
-      <td><input type="number" min="0" class="amount-input st-recv clear-zero" value="0" oninput="recalculateStamps()" /></td>
-      <td><input type="number" min="0" class="amount-input st-iss clear-zero" value="0" oninput="recalculateStamps()" /></td>
-      <td class="text-right st-close">0</td>
-      <td class="text-right st-cost">₹0.00</td>
-    </tr>
-  `).join("");
+function mergeStampItems(defaults, savedList, carryForwardMode) {
+  if (!savedList || !savedList.length) return JSON.parse(JSON.stringify(defaults));
+  const byName = {};
+  savedList.forEach(item => {
+    const key = (item.name || `₹${item.denom}`).toLowerCase();
+    byName[key] = item;
+  });
 
-  document.getElementById("postageStampTbody").innerHTML = POSTAGE_DENOMS.map(d => `
-    <tr data-stamp-type="pos" data-denom="${d}">
-      <td><b>₹${d}</b></td>
-      <td><input type="number" min="0" class="amount-input st-open clear-zero" value="0" oninput="recalculateStamps()" /></td>
-      <td><input type="number" min="0" class="amount-input st-recv clear-zero" value="0" oninput="recalculateStamps()" /></td>
-      <td><input type="number" min="0" class="amount-input st-iss clear-zero" value="0" oninput="recalculateStamps()" /></td>
-      <td class="text-right st-close">0</td>
-      <td class="text-right st-cost">₹0.00</td>
-    </tr>
-  `).join("");
+  return defaults.map(def => {
+    const match =
+      byName[def.name.toLowerCase()] ||
+      savedList.find(s => !s.name && Number(s.denom) === Number(def.denom));
+    if (!match) return { ...def };
+
+    if (carryForwardMode) {
+      const openQty = parseInt(match.close, 10) || 0;
+      const rate = Number(match.denom || def.denom);
+      return {
+        name: def.name,
+        denom: rate,
+        open: openQty,
+        recv: 0,
+        issued: 0,
+        close: openQty,
+        cost: +(openQty * rate).toFixed(2)
+      };
+    }
+
+    const rate = Number(match.denom || def.denom);
+    const openQty = parseInt(match.open, 10) || 0;
+    const recvQty = parseInt(match.recv, 10) || 0;
+    const issQty = parseInt(match.issued, 10) || 0;
+    const closeQty = Math.max(0, openQty + recvQty - issQty);
+    return {
+      name: def.name,
+      denom: rate,
+      open: openQty,
+      recv: recvQty,
+      issued: issQty,
+      close: closeQty,
+      cost: +(closeQty * rate).toFixed(2)
+    };
+  });
 }
 
-function populateStampRows(prefix, items, isSameDayDraft) {
-  items.forEach(item => {
-    const row = document.querySelector(`tr[data-stamp-type="${prefix}"][data-denom="${item.denom}"]`);
-    if (!row) return;
-    if (isSameDayDraft) {
-      row.querySelector(".st-open").value = item.open || 0;
-      row.querySelector(".st-recv").value = item.recv || 0;
-      row.querySelector(".st-iss").value = item.issued || 0;
-    } else {
-      row.querySelector(".st-open").value = item.close || 0;
-    }
-  });
+function renderStampTables() {
+  const buildRows = (rows, group) =>
+    rows
+      .map(
+        (item, idx) => `
+      <tr>
+        <td><b>${item.name}</b></td>
+        <td>
+          <input type="number" step="0.01" min="0" class="amount-input"
+            value="${item.denom}" onchange="updateStampField('${group}', ${idx}, 'denom', this.value)" />
+        </td>
+        <td>
+          <input type="number" min="0" class="amount-input clear-zero"
+            value="${item.open}" oninput="updateStampField('${group}', ${idx}, 'open', this.value)" />
+        </td>
+        <td>
+          <input type="number" min="0" class="amount-input clear-zero" style="background:#f0fdf4;"
+            value="${item.recv}" oninput="updateStampField('${group}', ${idx}, 'recv', this.value)" />
+        </td>
+        <td>
+          <input type="number" min="0" class="amount-input clear-zero" style="background:#fef2f2;"
+            value="${item.issued}" oninput="updateStampField('${group}', ${idx}, 'issued', this.value)" />
+        </td>
+        <td class="text-right"><strong id="${group}_close_${idx}">${item.close}</strong></td>
+        <td class="text-right"><strong id="${group}_cost_${idx}">₹${Number(item.cost).toFixed(2)}</strong></td>
+      </tr>
+    `
+      )
+      .join("");
+
+  document.getElementById("revenueStampTbody").innerHTML = buildRows(revenueRows, "rev");
+  document.getElementById("postageStampTbody").innerHTML = buildRows(postageRows, "pos");
+  recalculateStamps();
+}
+
+function updateStampField(group, idx, field, rawVal) {
+  const list = group === "rev" ? revenueRows : postageRows;
+  const item = list[idx];
+  if (field === "denom") item.denom = parseFloat(rawVal) || 0;
+  else item[field] = parseInt(rawVal, 10) || 0;
+
+  item.close = Math.max(0, (item.open || 0) + (item.recv || 0) - (item.issued || 0));
+  item.cost = +(item.close * (item.denom || 0)).toFixed(2);
+
+  document.getElementById(`${group}_close_${idx}`).textContent = item.close;
+  document.getElementById(`${group}_cost_${idx}`).textContent = `₹${item.cost.toFixed(2)}`;
+  recalculateStamps();
 }
 
 function recalculateStamps() {
-  let revTotal = 0;
-  let posTotal = 0;
-  const revItems = [];
-  const posItems = [];
+  const revQty = revenueRows.reduce((s, r) => s + (r.close || 0), 0);
+  const revCost = +revenueRows.reduce((s, r) => s + (r.cost || 0), 0).toFixed(2);
+  const posQty = postageRows.reduce((s, r) => s + (r.close || 0), 0);
+  const posCost = +postageRows.reduce((s, r) => s + (r.cost || 0), 0).toFixed(2);
 
-  document.querySelectorAll("tr[data-stamp-type]").forEach(row => {
-    const type = row.dataset.stampType;
-    const denom = parseFloat(row.dataset.denom);
-    const open = parseInt(row.querySelector(".st-open").value) || 0;
-    const recv = parseInt(row.querySelector(".st-recv").value) || 0;
-    const issued = parseInt(row.querySelector(".st-iss").value) || 0;
-    const close = Math.max(0, open + recv - issued);
-    const cost = close * denom;
+  const grandQty = revQty + posQty;
+  const grandCost = +(revCost + posCost).toFixed(2);
 
-    row.querySelector(".st-close").textContent = close;
-    row.querySelector(".st-cost").textContent = `₹${cost.toFixed(2)}`;
+  document.getElementById("revCountBadge").textContent = `Count: ${revQty} pcs`;
+  document.getElementById("revSubtotalBadge").textContent = `Value: ₹${revCost.toFixed(2)}`;
+  document.getElementById("posCountBadge").textContent = `Count: ${posQty} pcs`;
+  document.getElementById("posSubtotalBadge").textContent = `Value: ₹${posCost.toFixed(2)}`;
+  document.getElementById("grandStampCountDisplay").textContent = `${grandQty} pcs`;
+  document.getElementById("grandStampCostDisplay").textContent = `₹${grandCost.toFixed(2)}`;
 
-    const entry = { denom, open, recv, issued, close, cost };
-    if (type === "rev") {
-      revTotal += cost;
-      revItems.push(entry);
-    } else {
-      posTotal += cost;
-      posItems.push(entry);
-    }
-  });
+  document.getElementById("kpiStampSummary").textContent = `Stamps: ${grandQty} pcs (₹${grandCost.toFixed(2)})`;
+  document.getElementById("receiptBoxRevStamp").textContent = `${revQty} pcs (₹${revCost.toFixed(2)})`;
+  document.getElementById("receiptBoxPosStamp").textContent = `${posQty} pcs (₹${posCost.toFixed(2)})`;
+  document.getElementById("receiptBoxGrandStamp").textContent = `${grandQty} pcs — ₹${grandCost.toFixed(2)}`;
 
-  const grand = revTotal + posTotal;
-  document.getElementById("revSubtotalBadge").textContent = `Subtotal: ₹${revTotal.toFixed(2)}`;
-  document.getElementById("posSubtotalBadge").textContent = `Subtotal: ₹${posTotal.toFixed(2)}`;
-  document.getElementById("grandStampCostDisplay").textContent = `₹${grand.toFixed(2)}`;
-
-  return { revItems, posItems, revTotal, posTotal, grand };
+  return {
+    revItems: revenueRows,
+    posItems: postageRows,
+    revQty,
+    posQty,
+    grandQty,
+    revTotal: revCost,
+    posTotal: posCost,
+    grandCost
+  };
 }
 
 async function saveStampsToTemp() {
@@ -453,12 +656,12 @@ async function saveStampsToTemp() {
     const res = await apiFetch("/api/stamps", {
       method: "POST",
       body: JSON.stringify({
-        stock_date: todayDateStr,
+        stock_date: selectedDateStr,
         revenue_items_json: st.revItems,
         postage_items_json: st.posItems,
         revenue_total_cost: st.revTotal,
         postage_total_cost: st.posTotal,
-        grand_stamp_cost: st.grand
+        grand_stamp_cost: st.grandCost
       })
     });
     const data = await res.json();
@@ -501,25 +704,29 @@ async function loadMyDailyHistory() {
   const rows = await res.json();
   const tbody = document.getElementById("dailyHistoryTbody");
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--muted);">No permanent records yet. Entries promote daily at 6:00 PM IST.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--muted);">No permanent records yet. Press "Update / Submit to Permanent" or wait for 6:00 PM auto-promotion.</td></tr>`;
     return;
   }
-  tbody.innerHTML = rows.map(r => `
+  tbody.innerHTML = rows
+    .map(
+      r => `
     <tr>
       <td><b>${r.date}</b></td>
-      <td class="text-right">₹${r.opening_balance.toFixed(2)}</td>
-      <td class="text-right text-green">₹${r.total_receipts.toFixed(2)}</td>
-      <td class="text-right text-red">₹${r.total_payments.toFixed(2)}</td>
-      <td class="text-right"><b>₹${r.calculated_cb.toFixed(2)}</b></td>
-      <td class="text-right">₹${r.actual_cash.toFixed(2)}</td>
-      <td class="text-right">₹${r.stamp_total_cost.toFixed(2)}</td>
-      <td><span class="badge ${r.tally_status === 'Tallied' ? 'badge-green' : 'badge-red'}">${r.tally_status}</span></td>
+      <td class="text-right">₹${Number(r.opening_balance).toFixed(2)}</td>
+      <td class="text-right text-green">₹${Number(r.total_receipts).toFixed(2)}</td>
+      <td class="text-right text-red">₹${Number(r.total_payments).toFixed(2)}</td>
+      <td class="text-right"><b>₹${Number(r.calculated_cb).toFixed(2)}</b></td>
+      <td class="text-right">${r.stamp_total_count ?? 0} pcs (₹${Number(r.stamp_total_cost || 0).toFixed(2)})</td>
+      <td><span class="badge ${r.tally_status === "Tallied" ? "badge-green" : "badge-red"}">${r.tally_status}</span></td>
       <td class="action-cell">
+        <button type="button" class="btn btn-outline btn-sm" onclick="switchUserTab('daily'); loadForSelectedDate('${r.date}')">✎ Edit</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="previewExcel(${r.id}, '${r.date}')">👁 Preview</button>
         <button type="button" class="btn btn-primary btn-sm" onclick="downloadExcel(${r.id}, '${r.date}')">⬇ .xlsx</button>
       </td>
     </tr>
-  `).join("");
+  `
+    )
+    .join("");
 }
 
 async function loadMyMonthlyReports() {
@@ -530,32 +737,45 @@ async function loadMyMonthlyReports() {
     tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--muted);">No monthly reports available yet (tallies permanent records from the 1st of the month up to yesterday).</td></tr>`;
     return;
   }
-  tbody.innerHTML = reports.map(r => {
-    const recBreakdown = Object.entries(r.head_wise_receipts || {})
-      .filter(([_, v]) => v > 0)
-      .map(([k, v]) => `${k}: ₹${Number(v).toFixed(2)}`)
-      .join(" | ");
-    const payBreakdown = Object.entries(r.head_wise_payments || {})
-      .filter(([_, v]) => v > 0)
-      .map(([k, v]) => `${k}: ₹${Number(v).toFixed(2)}`)
-      .join(" | ");
-    return `
+  tbody.innerHTML = reports
+    .map(r => {
+      const recBreakdown = Object.entries(r.head_wise_receipts || {})
+        .filter(([_, v]) => v > 0)
+        .map(([k, v]) => `${k}: ₹${Number(v).toFixed(2)}`)
+        .join(" | ");
+      const payBreakdown = Object.entries(r.head_wise_payments || {})
+        .filter(([_, v]) => v > 0)
+        .map(([k, v]) => `${k}: ₹${Number(v).toFixed(2)}`)
+        .join(" | ");
+      return `
       <tr>
         <td><b>${r.report_month}</b></td>
         <td>${r.period_start} to ${r.period_end}</td>
         <td>${r.days_submitted}</td>
-        <td class="text-right">₹${r.month_opening_balance.toFixed(2)}</td>
-        <td class="text-right text-green"><b>₹${r.total_receipts.toFixed(2)}</b></td>
-        <td class="text-right text-red"><b>₹${r.total_payments.toFixed(2)}</b></td>
-        <td class="text-right"><b>₹${r.month_closing_balance.toFixed(2)}</b></td>
-        <td class="text-right">₹${r.total_stamp_closing_value.toFixed(2)}</td>
+        <td class="text-right">₹${Number(r.month_opening_balance).toFixed(2)}</td>
+        <td class="text-right text-green"><b>₹${Number(r.total_receipts).toFixed(2)}</b></td>
+        <td class="text-right text-red"><b>₹${Number(r.total_payments).toFixed(2)}</b></td>
+        <td class="text-right"><b>₹${Number(r.month_closing_balance).toFixed(2)}</b></td>
+        <td class="text-right">₹${Number(r.total_stamp_closing_value).toFixed(2)}</td>
         <td style="font-size:12px;">
           <div><b>Receipts:</b> ${recBreakdown || "None"}</div>
           <div><b>Payments:</b> ${payBreakdown || "None"}</div>
         </td>
       </tr>
     `;
-  }).join("");
+    })
+    .join("");
+}
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function downloadMonthlyRegister() {
@@ -565,12 +785,7 @@ async function downloadMonthlyRegister() {
   try {
     const res = await apiFetch(`/api/records/monthly/excel?year=${year}&month=${month}`);
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Monthly_BO_Register_${val}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `Monthly_BO_Register_${val}.xlsx`);
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -601,43 +816,48 @@ async function previewMonthlyRegister() {
    7. EXCEL DOWNLOAD & IN-BROWSER PREVIEW
    ========================================================================== */
 async function downloadExcel(recordId, dateStr) {
-  const res = await apiFetch(`/api/records/${recordId}/excel`);
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `BO_Summary_${dateStr}.xlsx`;
-  a.click();
-  URL.revokeObjectURL(url);
+  try {
+    const res = await apiFetch(`/api/records/${recordId}/excel`);
+    const blob = await res.blob();
+    triggerBlobDownload(blob, `BO_Summary_${dateStr}.xlsx`);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 async function previewExcel(recordId, dateStr) {
-  const res = await apiFetch(`/api/records/${recordId}/excel`);
-  const arrayBuf = await res.arrayBuffer();
-  const wb = XLSX.read(arrayBuf, { type: "array" });
+  try {
+    const res = await apiFetch(`/api/records/${recordId}/excel`);
+    const arrayBuf = await res.arrayBuffer();
+    const wb = XLSX.read(arrayBuf, { type: "array" });
 
-  let html = "";
-  wb.SheetNames.forEach(sheetName => {
-    html += `<h4 style="margin:12px 0 6px; color:var(--primary);">${sheetName}</h4>`;
-    html += XLSX.utils.sheet_to_html(wb.Sheets[sheetName]);
-  });
+    let html = "";
+    wb.SheetNames.forEach(sheetName => {
+      html += `<h4 style="margin:12px 0 6px; color:var(--primary);">${sheetName}</h4>`;
+      html += XLSX.utils.sheet_to_html(wb.Sheets[sheetName]);
+    });
 
-  document.getElementById("excelPreviewTitle").textContent = `Excel Preview — ${dateStr}`;
-  document.getElementById("excelPreviewContent").innerHTML = html;
-  document.getElementById("excelPreviewModal").classList.add("open");
+    document.getElementById("excelPreviewTitle").textContent = `Excel Preview — ${dateStr}`;
+    document.getElementById("excelPreviewContent").innerHTML = html;
+    document.getElementById("excelPreviewModal").classList.add("open");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 /* ==========================================================================
    8. CASH COUNTER & ENHANCED PROFILE MODAL
    ========================================================================== */
 function buildCashDenomTable() {
-  document.getElementById("cashDenomTbody").innerHTML = CASH_DENOMS.map(d => `
+  document.getElementById("cashDenomTbody").innerHTML = CASH_DENOMS.map(
+    d => `
     <tr>
       <td><b>₹${d}</b></td>
       <td><input type="number" min="0" data-cash-denom="${d}" class="amount-input cash-cnt clear-zero" value="0" oninput="recalcCashModal()" /></td>
       <td class="text-right cash-sub">₹0.00</td>
     </tr>
-  `).join("");
+  `
+  ).join("");
 }
 
 function openCashModal() {
@@ -649,7 +869,7 @@ function recalcCashModal() {
   document.querySelectorAll("#cashDenomTbody tr").forEach(tr => {
     const inp = tr.querySelector(".cash-cnt");
     const denom = parseFloat(inp.dataset.cashDenom);
-    const cnt = parseInt(inp.value) || 0;
+    const cnt = parseInt(inp.value, 10) || 0;
     const sub = denom * cnt;
     tr.querySelector(".cash-sub").textContent = `₹${sub.toFixed(2)}`;
     total += sub;
@@ -710,12 +930,13 @@ async function saveProfile(e) {
 async function loadAdminUsers() {
   const res = await apiFetch("/api/admin/users");
   const users = await res.json();
-  document.getElementById("adminUsersTbody").innerHTML = users.map(u => {
-    let statusBadge = `<span class="badge badge-red">Pending Today</span>`;
-    if (u.submitted_today) statusBadge = `<span class="badge badge-green">Finalized (Permanent)</span>`;
-    else if (u.in_temp_staging) statusBadge = `<span class="badge badge-amber">In Temp Staging (6 PM Queue)</span>`;
+  document.getElementById("adminUsersTbody").innerHTML = users
+    .map(u => {
+      let statusBadge = `<span class="badge badge-red">Pending Today</span>`;
+      if (u.submitted_today) statusBadge = `<span class="badge badge-green">Finalized (Permanent)</span>`;
+      else if (u.in_temp_staging) statusBadge = `<span class="badge badge-amber">In Temp Table (6 PM Queue)</span>`;
 
-    return `
+      return `
       <tr>
         <td><b>${u.full_name}</b></td>
         <td>${u.bo_name}</td>
@@ -725,7 +946,8 @@ async function loadAdminUsers() {
         <td><button type="button" class="btn btn-primary btn-sm" onclick="viewAdminUserHistory(${u.id})">View History</button></td>
       </tr>
     `;
-  }).join("");
+    })
+    .join("");
 }
 
 async function viewAdminUserHistory(userId) {
@@ -737,21 +959,25 @@ async function viewAdminUserHistory(userId) {
   const data = await res.json();
   document.getElementById("adminDrilldownTitle").textContent =
     `Records — ${data.user.full_name} (${data.user.bo_name} / ${data.user.bo_code})`;
-  document.getElementById("adminDrilldownTbody").innerHTML = data.records.map(r => `
+  document.getElementById("adminDrilldownTbody").innerHTML = data.records
+    .map(
+      r => `
     <tr>
       <td><b>${r.date}</b></td>
-      <td class="text-right">₹${r.opening_balance.toFixed(2)}</td>
-      <td class="text-right text-green">₹${r.total_receipts.toFixed(2)}</td>
-      <td class="text-right text-red">₹${r.total_payments.toFixed(2)}</td>
-      <td class="text-right"><b>₹${r.calculated_cb.toFixed(2)}</b></td>
-      <td class="text-right">₹${r.stamp_total_cost.toFixed(2)}</td>
-      <td><span class="badge ${r.tally_status === 'Tallied' ? 'badge-green' : 'badge-red'}">${r.tally_status}</span></td>
+      <td class="text-right">₹${Number(r.opening_balance).toFixed(2)}</td>
+      <td class="text-right text-green">₹${Number(r.total_receipts).toFixed(2)}</td>
+      <td class="text-right text-red">₹${Number(r.total_payments).toFixed(2)}</td>
+      <td class="text-right"><b>₹${Number(r.calculated_cb).toFixed(2)}</b></td>
+      <td class="text-right">${r.stamp_total_count ?? 0} pcs (₹${Number(r.stamp_total_cost || 0).toFixed(2)})</td>
+      <td><span class="badge ${r.tally_status === "Tallied" ? "badge-green" : "badge-red"}">${r.tally_status}</span></td>
       <td class="action-cell">
         <button type="button" class="btn btn-outline btn-sm" onclick="previewExcel(${r.id}, '${r.date}')">👁 Preview</button>
         <button type="button" class="btn btn-primary btn-sm" onclick="downloadExcel(${r.id}, '${r.date}')">⬇ .xlsx</button>
       </td>
     </tr>
-  `).join("");
+  `
+    )
+    .join("");
   document.getElementById("adminDrilldownCard").classList.remove("hidden");
 }
 
@@ -761,14 +987,11 @@ async function downloadAdminUserMonthlyExcel() {
   if (!val) return showToast("Select a month first", "error");
   const [year, month] = val.split("-").map(Number);
   try {
-    const res = await apiFetch(`/api/records/monthly/excel?year=${year}&month=${month}&target_user_id=${selectedAdminTargetUser}`);
+    const res = await apiFetch(
+      `/api/records/monthly/excel?year=${year}&month=${month}&target_user_id=${selectedAdminTargetUser}`
+    );
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `BO_Monthly_Register_${val}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `BO_Monthly_Register_${val}.xlsx`);
   } catch (err) {
     showToast(err.message, "error");
   }
